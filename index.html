@@ -7,6 +7,7 @@
 <meta property="og:title" content="Software is Liquid">
 <meta property="og:description" content="Software used to be solid. Now it takes the shape of whatever you need. A two-minute interactive story.">
 <meta property="og:type" content="website">
+<meta property="og:url" content="https://softwareisliquid.com/">
 <meta name="twitter:card" content="summary">
 <meta name="theme-color" content="#C7C8C4">
 <title>Software is Liquid</title>
@@ -29,13 +30,45 @@
 * { box-sizing: border-box; }
 html, body { height: 100%; }
 body { background: radial-gradient(120% 90% at 50% 40%, var(--grey-bg) 40%, var(--grey-edge)); background-color: var(--grey-bg); color: var(--grey-ink); font-family: var(--body); overflow: hidden; -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none; }
-#flood { position: fixed; inset: 0; background: radial-gradient(120% 90% at 50% 40%, var(--paper) 45%, var(--paper-edge)); clip-path: circle(0px at 50% 50%); z-index: 0; }
-#flood.on { clip-path: circle(160vmax at var(--fx, 50%) var(--fy, 50%)); transition: clip-path 1.8s cubic-bezier(.6, 0, .2, 1); }
-#flood.off { transition: clip-path .7s ease; }
+/* The flood is light, not a wipe: a feathered disc of daylight that spills from where the drop landed. */
+@property --r { syntax: "<length>"; inherits: false; initial-value: 0px; }
+#flood { position: fixed; inset: 0; z-index: 0; pointer-events: none; --r: 0px;
+  background: radial-gradient(90% 70% at 50% 0%, #F7FAF9 0%, transparent 70%), radial-gradient(130% 100% at 50% 45%, var(--paper) 40%, #CBD5D4);
+  -webkit-mask-image: radial-gradient(circle at var(--fx, 50%) var(--fy, 50%), #000 calc(var(--r) * .55), rgba(0,0,0,.6) calc(var(--r) * .8), transparent var(--r));
+  mask-image: radial-gradient(circle at var(--fx, 50%) var(--fy, 50%), #000 calc(var(--r) * .55), rgba(0,0,0,.6) calc(var(--r) * .8), transparent var(--r)); }
+#flood.on { --r: 260vmax; transition: --r 2.6s cubic-bezier(.55, 0, .15, 1); }
+#flood.off { transition: --r .7s ease; }
+#bloom { position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0; display: none; mix-blend-mode: screen;
+  background: radial-gradient(circle at var(--fx, 50%) var(--fy, 50%), rgba(255,255,255,.95) 0, rgba(200,214,255,.55) 8vmax, rgba(120,140,255,.18) 26vmax, transparent 55vmax); }
+#bloom.on { display: block; animation: bloom 2.8s cubic-bezier(.2, .6, .2, 1) both; }
+@keyframes bloom { 0% { opacity: 0; } 12% { opacity: 1; } 100% { opacity: 0; } }
+
+/* Light. Act one: one soft key light from high left, a beam with dust in it, dark corners.
+   Act two: the room is full of daylight. Both layers are fixed and cross-fade. */
+.lightlayer { position: fixed; inset: 0; z-index: 0; pointer-events: none; transition: opacity 2.4s ease; }
+#keylight { background: radial-gradient(70% 90% at 26% -10%, rgba(255,249,236,.42), transparent 62%), radial-gradient(120% 95% at 50% 42%, transparent 40%, rgba(18,20,20,.5)); }
+#daylight { opacity: 0; background: radial-gradient(80% 60% at 50% -6%, rgba(255,255,255,.7), transparent 70%), radial-gradient(130% 100% at 50% 45%, transparent 60%, rgba(30,50,90,.12)); }
+#keylight::after { content: ""; position: absolute; inset: 0; background: radial-gradient(80% 70% at 50% 42%, transparent 25%, rgba(10,12,12,.55)); opacity: var(--press, 0); transition: opacity 1.2s ease; }
+body.liquid #keylight { opacity: 0; } body.liquid #daylight { opacity: 1; }
+body.hero #keylight { opacity: 1; background: radial-gradient(50% 70% at 70% 30%, rgba(255,249,236,.3), transparent 60%), radial-gradient(90% 80% at 62% 40%, transparent 30%, rgba(10,12,12,.62)); transition: opacity 1s; }
+.cap { transition: opacity .9s ease, filter .9s ease; }
+body.hero .cap { opacity: 0; filter: blur(12px); }
+#atmo, #beam { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+#beam { transition: opacity 2.4s ease; } body.liquid #beam { opacity: 0; }
 
 .app { position: relative; z-index: 1; height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto;
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 40px 28px; }
-.stagewrap { position: relative; min-height: 0; }
+.stagewrap { position: relative; min-height: 0; perspective: 1200px; perspective-origin: 50% 45%; }
+/* The camera rig: pose (scene framing, slow transitions) > move (dolly-in on arrival) > par (pointer parallax) > box */
+#cam, #move, #par, .ghost { position: absolute; inset: 0; transform-style: preserve-3d; pointer-events: none; }
+#box { pointer-events: auto; }
+#cam { transition: transform 1.6s cubic-bezier(.45, 0, .15, 1); transform-origin: 50% 50%; }
+#cam.slow { transition-duration: 5s; transition-timing-function: cubic-bezier(.3, 0, .3, 1); }
+#cam.snap { transition-duration: .16s; transition-timing-function: ease-out; }
+#move.arrive { animation: arrive 1.25s cubic-bezier(.2, .7, .15, 1) both; }
+@keyframes arrive { from { transform: translateZ(-420px) translateY(30px); opacity: 0; filter: blur(14px); } 55% { opacity: 1; } to { transform: none; opacity: 1; filter: blur(0); } }
+.ghost { pointer-events: none; animation: past 1.05s cubic-bezier(.5, 0, .7, .4) both; }
+@keyframes past { from { transform: none; opacity: 1; filter: blur(0); } to { transform: translateZ(520px) translateY(-20px); opacity: 0; filter: blur(18px); } }
 #box { position: absolute; left: 50%; top: 50%; width: 520px; height: 440px; transform-origin: center; }
 .layer { position: absolute; inset: 0; transition: opacity .6s; }
 .layer.hide { opacity: 0; pointer-events: none; }
@@ -60,7 +93,7 @@ h1 .l { display: inline-block; }
 @keyframes bob { 50% { transform: translateY(-4px); } }
 
 /* Act one: grey software */
-.win { position: absolute; background: var(--grey-win); border: 1px solid; border-color: var(--grey-hi) var(--grey-lo) var(--grey-lo) var(--grey-hi); box-shadow: 3px 3px 0 rgba(0,0,0,.22); font: 12px var(--os); color: var(--grey-ink); }
+.win { position: absolute; background: var(--grey-win); border: 1px solid; border-color: var(--grey-hi) var(--grey-lo) var(--grey-lo) var(--grey-hi); box-shadow: 2px 2px 0 rgba(0,0,0,.18), 14px 22px 28px -8px rgba(20,22,22,.32), 40px 64px 70px -24px rgba(20,22,22,.24); font: 12px var(--os); color: var(--grey-ink); }
 .win .bar { background: var(--grey-bar); color: #F2F2F0; font-weight: 700; padding: 4px 6px; display: flex; justify-content: space-between; align-items: center; }
 .win .bar i { width: 14px; height: 12px; border: 1px solid; border-color: var(--grey-hi) var(--grey-lo) var(--grey-lo) var(--grey-hi); background: var(--grey-win); font-style: normal; color: var(--grey-ink); font-size: 9px; line-height: 10px; text-align: center; }
 .win .body { padding: 12px; display: grid; gap: 9px; }
@@ -75,7 +108,7 @@ h1 .l { display: inline-block; }
 .pop { animation: pop .22s ease-out both; }
 @keyframes pop { from { transform: scale(.85); opacity: 0; } to { transform: none; opacity: 1; } }
 
-.carton { position: absolute; left: 160px; top: 40px; width: 200px; height: 260px; background: #DADBD7; border: 1px solid #9C9E9B; box-shadow: 14px 10px 0 #A9ABA7, 26px 26px 40px rgba(0,0,0,.25); padding: 18px; font: 700 12px var(--os); color: var(--grey-ink); display: flex; flex-direction: column; justify-content: space-between; animation: drop .9s cubic-bezier(.3, 1.5, .5, 1) both; overflow: hidden; cursor: pointer; transition: transform .6s cubic-bezier(.5, 0, .2, 1), opacity .5s; }
+.carton { position: absolute; left: 160px; top: 40px; width: 200px; height: 260px; background: #DADBD7; border: 1px solid #9C9E9B; box-shadow: 14px 10px 0 #A9ABA7, 30px 38px 40px -6px rgba(14,16,16,.34), 70px 110px 90px -20px rgba(14,16,16,.26); padding: 18px; font: 700 12px var(--os); color: var(--grey-ink); display: flex; flex-direction: column; justify-content: space-between; animation: drop .9s cubic-bezier(.3, 1.5, .5, 1) both; overflow: hidden; cursor: pointer; transition: transform .6s cubic-bezier(.5, 0, .2, 1), opacity .5s; }
 .carton.open { transform: translate(-130px, 30px) rotate(-8deg) scale(.8); opacity: .0; pointer-events: none; }
 .carton .brand { font: 800 30px/1 var(--display); letter-spacing: -.02em; white-space: pre-line; }
 .carton .stripe { height: 34px; background: repeating-linear-gradient(90deg, #8E918E 0 10px, #B4B6B2 10px 20px); }
@@ -87,7 +120,7 @@ h1 .l { display: inline-block; }
 .blackout.on { animation: crt .9s ease-out; }
 @keyframes crt { 0% { opacity: 0; } 15% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; } }
 
-.crowd { position: absolute; left: 10px; right: 10px; top: 60px; display: grid; grid-template-columns: repeat(18, 1fr); gap: 12px 6px; }
+.crowd { position: absolute; left: 10px; right: 10px; top: 60px; filter: drop-shadow(5px 8px 4px rgba(14,16,16,.28)); display: grid; grid-template-columns: repeat(18, 1fr); gap: 12px 6px; }
 .person { display: grid; justify-items: center; gap: 2px; animation: pop .3s both; }
 .person b { width: 10px; height: 10px; border-radius: 50%; background: var(--grey-mid); }
 .person s { width: 18px; height: 14px; border-radius: 9px 9px 2px 2px; background: var(--grey-mid); }
@@ -96,13 +129,17 @@ h1 .l { display: inline-block; }
 .bigyear { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font: 700 96px/1 var(--display); letter-spacing: -.04em; color: var(--grey-ink); font-variant-numeric: tabular-nums; opacity: 0; transition: opacity .4s; }
 .bigyear.on { opacity: 1; }
 .status { display: inline-block; padding: 1px 6px; background: #fff; border: 1px solid var(--grey-lo); font-weight: 700; }
-.stamp { position: absolute; left: 150px; top: 120px; border: 4px solid var(--grey-ink); color: var(--grey-ink); font: 800 40px/1 var(--display); letter-spacing: .04em; padding: 6px 16px; transform: rotate(-12deg); animation: stamp .35s cubic-bezier(.3, 1.6, .5, 1) both; background: rgba(232, 232, 228, .6); }
+.stamp { position: absolute; left: 150px; top: 120px; border: 4px solid var(--grey-ink); color: var(--grey-ink); font: 800 40px/1 var(--display); letter-spacing: .04em; padding: 6px 16px; transform: rotate(-12deg); animation: stamp .35s cubic-bezier(.3, 1.6, .5, 1) both; background: rgba(232, 232, 228, .6); box-shadow: 10px 16px 24px -6px rgba(14,16,16,.3); }
 @keyframes stamp { from { transform: rotate(-12deg) scale(2.4); opacity: 0; } to { transform: rotate(-12deg) scale(1); opacity: 1; } }
 
 /* Act two: the vessel */
 #vesselWrap { position: absolute; top: 4px; width: 320px; height: 600px; transform-origin: top left; transform: scale(.72); transition: left .8s cubic-bezier(.5, 0, .2, 1); }
-.vessel { position: absolute; inset: 0; border-radius: 44px; background: var(--vessel); border: 1.5px solid var(--line); overflow: hidden; box-shadow: 0 40px 90px -40px rgba(34, 54, 232, .6); transition: background .8s, border-color .8s, border-radius .8s, box-shadow .8s; }
-.vessel.grey { background: var(--grey-win); border-color: var(--grey-lo); border-radius: 6px; box-shadow: 4px 4px 0 rgba(0,0,0,.18); }
+.vessel { position: absolute; inset: 0; border-radius: 44px; background: linear-gradient(170deg, #FBFDFC, #EEF3F2); border: 1.5px solid var(--line); overflow: hidden; box-shadow: inset 0 0 0 6px rgba(255,255,255,.6), 0 2px 0 rgba(255,255,255,.8), 24px 50px 80px -30px rgba(20, 34, 120, .38), 0 40px 90px -40px rgba(34, 54, 232, .5); transition: background .8s, border-color .8s, border-radius .8s, box-shadow .8s; }
+.vessel.grey { background: var(--grey-win); border-color: var(--grey-lo); border-radius: 6px; box-shadow: 3px 3px 0 rgba(0,0,0,.16), 18px 30px 40px -10px rgba(20,22,22,.32); }
+.vessel::after { content: ""; position: absolute; inset: 0; z-index: 4; pointer-events: none; border-radius: inherit; background: linear-gradient(118deg, rgba(255,255,255,.34) 0%, rgba(255,255,255,0) 30%, rgba(255,255,255,0) 72%, rgba(255,255,255,.12) 100%); }
+.vessel.grey::after { opacity: 0; }
+#gl { position: absolute; left: 0; top: 0; width: 320px; height: 600px; z-index: 1; pointer-events: none; }
+body.gl #pool { display: none; }
 .vstatus { position: absolute; top: 14px; left: 26px; right: 26px; display: flex; justify-content: space-between; font: 500 12px var(--mono); color: var(--muted); z-index: 3; }
 .goo { position: absolute; inset: 0; filter: url(#goo); }
 .blob { position: absolute; left: 0; top: 0; will-change: transform, width, height; }
@@ -152,13 +189,16 @@ body.liquid .bubble.me.ink { background: var(--liquid); color: var(--on-liquid);
 .vmeta { position: absolute; left: 0; bottom: 30px; width: 260px; font: 500 12px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
 .vmeta b { display: block; font: 700 72px/1 var(--display); color: var(--liquid); letter-spacing: -.04em; margin-bottom: 6px; animation: pop .3s both; }
 
-.minis { display: flex; justify-content: center; gap: 20px; padding-top: 30px; }
+.minis { display: flex; justify-content: center; gap: 20px; padding-top: 30px; perspective: 900px; }
 .minicol { display: grid; justify-items: center; gap: 10px; animation: pop .5s both; cursor: pointer; }
 .miniframe { width: 147px; height: 276px; position: relative; transition: transform .3s; }
 .minicol:hover .miniframe { transform: translateY(-6px); }
+.minicol:nth-child(1) .miniframe { transform: rotateY(9deg); } .minicol:nth-child(3) .miniframe { transform: rotateY(-9deg); }
+.minicol:nth-child(1):hover .miniframe { transform: rotateY(4deg) translateY(-6px); } .minicol:nth-child(3):hover .miniframe { transform: rotateY(-4deg) translateY(-6px); }
 .mini { position: absolute; left: 0; top: 0; width: 320px; height: 600px; transform: scale(.46); transform-origin: top left; border-radius: 44px; background: var(--vessel); border: 2px solid var(--line); overflow: hidden; box-shadow: 0 30px 80px -40px rgba(34, 54, 232, .55); }
 .mini .ui { pointer-events: none; }
-.mini .cell.ink { background: var(--liquid); } .mini .cell.soft { background: var(--liquid-soft); }
+.mini .cell.ink { background: linear-gradient(160deg, #3A4DF2, var(--liquid) 45%, #1A2CC8); } .mini .cell.soft { background: linear-gradient(160deg, #CED5FF, var(--liquid-soft) 50%, #AAB5FA); }
+.mini .cell { box-shadow: inset 2px 3px 0 -1px rgba(255,255,255,.55), inset -2px -4px 8px rgba(10,20,120,.18), 6px 12px 16px -8px rgba(20,34,160,.4); }
 .minicol .who { font: 600 15px var(--body); color: var(--ink); text-align: center; }
 .minicol .who span { display: block; font: 500 11px var(--mono); color: var(--muted); }
 
@@ -187,16 +227,18 @@ body.liquid .cue { color: var(--ink); }
 button:focus-visible { outline: 2px solid var(--liquid); outline-offset: 3px; }
 
 /* The door */
-#door { position: fixed; inset: 0; z-index: 10; background: radial-gradient(120% 90% at 50% 40%, var(--grey-bg) 40%, var(--grey-edge)); display: grid; place-items: center; text-align: center; padding: 24px max(16px, env(safe-area-inset-right, 0px)) 24px max(16px, env(safe-area-inset-left, 0px)); transition: opacity .8s; }
-#door.gone { opacity: 0; pointer-events: none; }
-#door .mark { font: 500 12px var(--mono); letter-spacing: .3em; text-transform: uppercase; opacity: .6; }
-#door .begin { margin: 26px auto 14px; display: block; border: 1px solid var(--grey-ink); background: var(--grey-win); color: var(--grey-ink); font: 600 18px var(--body); padding: 14px 34px; border-radius: 999px; cursor: pointer; }
-#door .begin:hover { background: #fff; }
-#door .quiet { border: 0; background: none; font: 12px var(--body); color: var(--grey-ink); opacity: .6; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+#door { position: fixed; inset: 0; z-index: 10; color: #DCDDD8; background: radial-gradient(38% 46% at 50% 47%, #3A3C3A 0%, #222423 55%, #121313 100%); display: grid; place-items: center; text-align: center; padding: 24px max(16px, env(safe-area-inset-right, 0px)) 24px max(16px, env(safe-area-inset-left, 0px)); transition: opacity 1.4s ease, filter 1.4s ease; }
+#door::before { content: ""; position: absolute; left: 50%; top: -20%; width: min(70vw, 620px); height: 75%; transform: translateX(-50%); background: radial-gradient(50% 100% at 50% 0%, rgba(255,248,232,.10), transparent 70%); clip-path: polygon(40% 0, 60% 0, 100% 100%, 0 100%); pointer-events: none; }
+#door.gone { opacity: 0; pointer-events: none; filter: blur(8px); }
+#door > div { position: relative; }
+#door .mark { font: 500 12px var(--mono); letter-spacing: .42em; text-transform: uppercase; opacity: .55; }
+#door .begin { margin: 30px auto 16px; display: block; border: 1px solid rgba(255,255,255,.28); background: linear-gradient(180deg, #F4F4F0, #D6D7D2); color: #1A1C1B; font: 600 18px var(--body); padding: 15px 40px; border-radius: 999px; cursor: pointer; box-shadow: 0 0 0 8px rgba(255,255,255,.04), 0 18px 50px -10px rgba(255,248,232,.35), 0 30px 60px -20px rgba(0,0,0,.8); transition: transform .3s cubic-bezier(.2,.7,.2,1), box-shadow .3s; }
+#door .begin:hover { transform: translateY(-2px); box-shadow: 0 0 0 10px rgba(255,255,255,.06), 0 22px 60px -8px rgba(255,248,232,.5), 0 30px 60px -20px rgba(0,0,0,.8); }
+#door .quiet { border: 0; background: none; font: 12px var(--body); color: inherit; opacity: .55; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 #door p { font: 13px var(--body); opacity: .7; margin: 0; }
 
 @media (max-width: 640px) { form.wish label { display: none; } .app { padding-block: 34px 14px; } .cap { min-height: 128px; } .chip.skip { display: none; } }
-@media (prefers-reduced-motion: reduce) { .pop, .carton, .person, .minicol, .bubble, h1 .wd, .stamp, .tip { animation: none; } #flood.on { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .pop, .carton, .person, .minicol, .bubble, h1 .wd, .stamp, .tip, #move.arrive, .ghost, #bloom.on { animation: none; } .ghost { display: none; } #flood.on, #cam { transition: none; } }
 </style>
 
 <style>body { margin: 0; } :root { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }</style>
@@ -217,7 +259,12 @@ button:focus-visible { outline: 2px solid var(--liquid); outline-offset: 3px; }
     <p style="margin-top:10px"><button class="quiet" id="quiet" type="button">Begin without sound</button></p>
   </div>
 </div>
+<div id="keylight" class="lightlayer"></div>
 <div id="flood"></div>
+<div id="daylight" class="lightlayer"></div>
+<div id="bloom"></div>
+<canvas id="beam" aria-hidden="true"></canvas>
+<canvas id="atmo" aria-hidden="true"></canvas>
 <div class="top" id="top">
   <div class="ticks" id="ticks"></div>
   <button class="chip" id="mute" type="button">Sound on</button>
@@ -225,6 +272,7 @@ button:focus-visible { outline: 2px solid var(--liquid); outline-offset: 3px; }
 </div>
 <main class="app" id="app">
   <div class="stagewrap" id="stagewrap">
+   <div id="cam"><div id="move"><div id="par">
     <div id="box">
       <div class="layer" id="props"></div>
       <div class="layer hide" id="liquidLayer">
@@ -234,12 +282,14 @@ button:focus-visible { outline: 2px solid var(--liquid); outline-offset: 3px; }
           <div class="vessel" id="vessel">
             <div class="vstatus"><span id="clock">9:41</span><span>●●●</span></div>
             <div class="goo" id="pool"></div>
+            <canvas id="gl" aria-hidden="true"></canvas>
             <div class="ui" id="ui"></div>
           </div>
         </div>
       </div>
       <div class="layer hide" id="minisLayer"><div class="minis" id="minis"></div></div>
     </div>
+   </div></div></div>
   </div>
   <div class="cap" id="cap" aria-live="polite">
     <div class="year" id="year"></div>
@@ -322,6 +372,9 @@ button:focus-visible { outline: 2px solid var(--liquid); outline-offset: 3px; }
       pour() { for (let i = 0; i < 14; i++) this.bloop(260 + Math.random() * 520, i * .055 + Math.random() * .04, .1 + Math.random() * .1); },
       settle() { tone("sine", 784, .9, .1, { wet: .8 }); tone("sine", 1175, 1.1, .06, { at: .08, wet: .8 }); },
       vapor() { for (let i = 0; i < 18; i++) tone("sine", 900 + Math.random() * 900, 1.2, .03, { to: 2600 + Math.random() * 2400, at: i * .09, wet: .9 }); noise(2.4, .08, { type: "highpass", f: 2000, to: 9000, wet: .8 }); },
+      // The drop, in slow motion: air rushing up, then a deep, soft landing under the plink.
+      fall() { noise(1.5, .16, { type: "bandpass", f: 260, to: 2600, q: .8, wet: .7 }); tone("sine", 196, 1.5, .05, { to: 392, wet: .8 }); },
+      impact() { tone("sine", 62, 1.6, .7, { to: 30 }); noise(.5, .12, { type: "lowpass", f: 900, to: 120, wet: .6 }); },
       chord() { [130.8, 261.6, 329.6, 392, 493.9, 587.3].forEach((f, i) => tone("sine", f, 3.2, .08, { at: i * .06, wet: .9 })); },
     };
   })();
@@ -334,8 +387,88 @@ button:focus-visible { outline: 2px solid var(--liquid); outline-offset: 3px; }
 
   // ---- Fit the 520×440 stage to the screen ----
   const box = $("box"), wrap = $("stagewrap");
-  const fit = () => { const s = Math.min(wrap.clientWidth / 520, wrap.clientHeight / 440, 1.7); box.style.transform = `translate(-50%, -50%) scale(${Math.max(.3, s)})`; };
+  let boxScale = 1;
+  const fit = () => { const s = Math.min(wrap.clientWidth / 520, wrap.clientHeight / 440, 1.7); boxScale = Math.max(.3, s); box.style.transform = `translate(-50%, -50%) scale(${boxScale})`; try { glSize(); } catch (e) {} };
   new ResizeObserver(fit).observe(wrap); fit();
+
+  // ======================= Atmosphere: the key light's beam and the dust in it =======================
+  const Atmo = (() => {
+    const cv = $("atmo"), cx = cv.getContext("2d"), beam = $("beam"), R = .5;
+    let w = 0, h = 0, O = [0, 0], axis = [0, 1], half = .3, len = 1, liquid = 0, want = 0, motes = [], still = false;
+    function size() {
+      w = innerWidth; h = innerHeight; cv.width = Math.round(w * R); cv.height = Math.round(h * R);
+      O = [w * .2, -h * .35]; const T = [w * .52, h * .52], dx = T[0] - O[0], dy = T[1] - O[1]; len = Math.hypot(dx, dy) * 1.5; axis = [dx / Math.hypot(dx, dy), dy / Math.hypot(dx, dy)]; half = Math.atan2(Math.min(w, h * 1.3) * .32, Math.hypot(dx, dy));
+      beam.width = Math.round(w / 2); beam.height = Math.round(h / 2); const b = beam.getContext("2d"); b.setTransform(.5, 0, 0, .5, 0, 0);
+      const ang = Math.atan2(axis[1], axis[0]); b.save(); b.filter = "blur(" + Math.round(Math.min(w, h) * .04) + "px)";
+      const gr = b.createRadialGradient(O[0], O[1], 0, O[0], O[1], len); gr.addColorStop(0, "rgba(255,248,232,.5)"); gr.addColorStop(.45, "rgba(255,248,232,.24)"); gr.addColorStop(1, "rgba(255,248,232,0)");
+      b.fillStyle = gr; b.beginPath(); b.moveTo(O[0], O[1]); b.arc(O[0], O[1], len, ang - half, ang + half); b.closePath(); b.fill(); b.restore();
+      const n = w < 700 ? 46 : 80; motes = [];
+      for (let i = 0; i < n; i++) motes.push({ x: rnd(i, 21) * w, y: rnd(i, 22) * h, z: .35 + rnd(i, 23) * .65, ph: rnd(i, 24) * 6.28, vx: 0, vy: 0 });
+      still = true;
+    }
+    function cone(x, y) { const dx = x - O[0], dy = y - O[1], d = Math.hypot(dx, dy), a = Math.acos(Math.max(-1, Math.min(1, (dx * axis[0] + dy * axis[1]) / d))); return Math.max(0, 1 - a / half) * Math.max(0, 1 - d / len); }
+    addEventListener("resize", size); size();
+    return {
+      set(l) { want = l ? 1 : 0; still = true; },
+      draw(now, dt) {
+        if (reduce && !still) return; still = false;
+        liquid += (want - liquid) * Math.min(1, .02 * dt); if (Math.abs(want - liquid) < .002) liquid = want;
+        cx.setTransform(R, 0, 0, R, 0, 0); cx.clearRect(0, 0, w, h);
+        const px = Rig.px, py = Rig.py;
+        for (const m of motes) {
+          if (!reduce) {
+            m.vx += (Math.sin(now / 3000 + m.ph * 3) * .004 - m.vx * .02) * dt; m.vy += (Math.cos(now / 2600 + m.ph) * .003 + (liquid > .5 ? -.004 : .0012) - m.vy * .02) * dt;
+            m.x += m.vx * dt * m.z * 3; m.y += m.vy * dt * m.z * 3;
+            if (m.y < -10) m.y = h + 10; if (m.y > h + 10) m.y = -10; if (m.x < -10) m.x = w + 10; if (m.x > w + 10) m.x = -10;
+          }
+          const x = m.x - px * 18 * m.z, y = m.y - py * 12 * m.z, tw = .6 + .4 * Math.sin(now / 900 + m.ph * 5);
+          const grey = (.05 + cone(x, y) * 2.4) * tw * (1 - liquid), blue = .16 * tw * liquid * m.z;
+          if (grey > .01) { cx.globalAlpha = Math.min(1, grey); cx.fillStyle = "#FFF9EC"; cx.beginPath(); cx.arc(x, y, .8 + m.z * 2, 0, 6.283); cx.fill(); }
+          if (blue > .01) { cx.globalAlpha = blue; cx.fillStyle = "#2236E8"; cx.beginPath(); cx.arc(x, y, .8 + m.z * 1.8, 0, 6.283); cx.fill(); }
+        }
+        cx.globalAlpha = 1;
+      },
+    };
+  })();
+
+  // ======================= The camera =======================
+  const camEl = $("cam"), moveEl = $("move"), parEl = $("par"), capEl = $("cap");
+  const Rig = { px: 0, py: 0, tx: 0, ty: 0 };
+  // Parallax holds still while you aim at something, so nothing drifts out from under the pointer.
+  if (!reduce) addEventListener("pointermove", (e) => { if (e.pointerType === "touch") return; if (e.target.closest && e.target.closest("button, input, form, .win, .carton, .cell, .minicol, .bubble")) return; Rig.tx = e.clientX / innerWidth * 2 - 1; Rig.ty = e.clientY / innerHeight * 2 - 1; }, { passive: true });
+  let rigLast = "";
+  function rig(now, dt) {
+    Rig.px += (Rig.tx - Rig.px) * Math.min(1, .05 * dt); Rig.py += (Rig.ty - Rig.py) * Math.min(1, .05 * dt);
+    const key = Rig.px.toFixed(3) + Rig.py.toFixed(3); if (key === rigLast) return; rigLast = key;
+    parEl.style.transform = `translate3d(${(-Rig.px * 6).toFixed(2)}px, ${(-Rig.py * 4).toFixed(2)}px, 0) rotateY(${(Rig.px * 1.2).toFixed(3)}deg) rotateX(${(-Rig.py * .9).toFixed(3)}deg)`;
+    capEl.style.transform = `translate(${(-Rig.px * 4).toFixed(2)}px, ${(-Rig.py * 3).toFixed(2)}px)`;
+  }
+  // pose: the framing of the shot. mode: "" (1.6 s), "slow" (5 s), "snap", or "cut" (no move).
+  function pose(t, mode = "") {
+    if (reduce) mode = "cut";
+    camEl.classList.remove("slow", "snap");
+    if (mode === "cut") { camEl.style.transition = "none"; camEl.style.transform = t || ""; void camEl.offsetWidth; camEl.style.transition = ""; return; }
+    if (mode) camEl.classList.add(mode);
+    camEl.style.transform = t || "";
+  }
+  function shake() { if (reduce) return; moveEl.animate([{ transform: "translate(0,0)" }, { transform: "translate(-6px, 4px) rotate(-.4deg)" }, { transform: "translate(5px,-3px) rotate(.3deg)" }, { transform: "translate(-2px,1px)" }, { transform: "none" }], { duration: 380, easing: "ease-out" }); }
+  // Focus the camera on a point of the stage (screen coords), pushed in by s.
+  function focusOn(x, y, s, keep = .35) { const r = wrap.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2; return `translate(${((keep - s) * (x - cx)).toFixed(1)}px, ${((keep - s) * (y - cy)).toFixed(1)}px) scale(${s})`; }
+  // A cut is one continuous move: the old shot flies past the lens, out of focus, as the next one comes up out of the dark.
+  function dolly() {
+    if (reduce) return;
+    wrap.querySelectorAll(".ghostwrap").forEach((g) => g.remove());
+    const g = box.cloneNode(true);
+    const src = glCanvas, gc = g.querySelector("canvas#gl");
+    g.querySelectorAll("[id]").forEach((n) => n.removeAttribute("id")); g.removeAttribute("id");
+    g.querySelectorAll("button").forEach((b) => { const sp = el("span", b.className, b.textContent); b.replaceWith(sp); });
+    g.querySelectorAll(".nudge, .tip").forEach((n) => { n.classList.remove("nudge"); if (n.classList.contains("tip")) n.remove(); });
+    if (gc) { if (GL && !liquidLayer.classList.contains("hide")) { const c2 = document.createElement("canvas"); c2.width = src.width; c2.height = src.height; c2.className = gc.className; c2.style.cssText = "position:absolute;left:0;top:0;width:320px;height:600px;z-index:1"; try { GL.draw(2, [0, 0, -1]); c2.getContext("2d").drawImage(src, 0, 0); } catch (e) {} gc.replaceWith(c2); } else gc.remove(); }
+    const outer = el("div", "ghostwrap"); outer.style.cssText = "position:absolute;inset:0;pointer-events:none;transform-style:preserve-3d;transform:" + (camEl.style.transform || "none");
+    const inner = el("div", "ghost"); inner.inert = true; inner.setAttribute("aria-hidden", "true"); inner.append(g); outer.append(inner); wrap.insertBefore(outer, camEl);
+    setTimeout(() => outer.remove(), 1100);
+    moveEl.classList.remove("arrive"); void moveEl.offsetWidth; moveEl.classList.add("arrive");
+  }
 
   // ======================= The liquid engine =======================
   const W = 320, H = 600, PAD = 16, GAP = 12, TOP = 44, FLOOR = H - 54, N = 26;
@@ -350,6 +483,89 @@ button:focus-visible { outline: 2px solid var(--liquid); outline-offset: 3px; }
   }
   const spring = (b) => { b.k = 0.05 + rnd(b.i, 7) * 0.05; b.d = 0.18 + rnd(b.i, 8) * 0.08; };
   blobs.forEach((b) => { const p = poolSpot(b); b.home = p; Object.assign(b.c, p); Object.assign(b.t, p); for (const k in p) b.v[k] = 0; spring(b); });
+  // ---- Real liquid: the same springs, rendered as one glossy metaball field in WebGL. Falls back to the SVG goo. ----
+  const TONES = { ink: [.133, .212, .91, 1], soft: [.737, .773, 1, .85], grey: [.478, .49, .482, .22], greysoft: [.788, .792, .776, .18] };
+  blobs.forEach((b) => { b.col = TONES.ink.slice(); });
+  const FS = `precision highp float;
+#define N ${N}
+uniform vec2 uRes; uniform float uS; uniform vec4 uB[N]; uniform vec4 uC[N]; uniform float uR[N]; uniform float uK; uniform vec3 uRip;
+float sdr(vec2 p, vec4 b, float r) { vec2 hs = b.zw * .5; r = min(r, min(hs.x, hs.y)); vec2 q = abs(p - b.xy - hs) - hs + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
+float smin(float a, float b, float k) { float h = max(k - abs(a - b), 0.) / k; return min(a, b) - h * h * k * .25; }
+float kk(vec2 p) { return uK + smoothstep(${FLOOR - 40}., ${H - 30}., p.y) * 16.; }
+float dist(vec2 p) { float d = 1e4, k = kk(p); for (int i = 0; i < N; i++) { if (uB[i].z < .5 || uB[i].w < .5) continue; d = smin(d, sdr(p, uB[i], uR[i]), k); } return d; }
+void main() {
+  vec2 p = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uS;
+  float d = 1e4, ws = 0., gloss = 0., k = kk(p); vec3 col = vec3(0.);
+  for (int i = 0; i < N; i++) {
+    if (uB[i].z < .5 || uB[i].w < .5) continue;
+    float di = sdr(p, uB[i], uR[i]); d = smin(d, di, k);
+    float w = 1. / (1. + exp(di * .3)); w *= w; col += uC[i].rgb * w; gloss += uC[i].a * w; ws += w;
+  }
+  col /= max(ws, 1e-5); gloss /= max(ws, 1e-5);
+  float ripple = 0.; vec2 rd = p - uRip.xy; float rr = length(rd);
+  if (uRip.z > 0. && uRip.z < 3.5) { float x = rr - uRip.z * 280.; ripple = sin(x * .085) * exp(-x * x / 2600.) * exp(-uRip.z * 1.05); }
+  float a = clamp(.5 - d * uS, 0., 1.);
+  vec4 o = vec4(0.);
+  if (d < 26.) {
+    if (a > 0.) {
+      vec2 g = d > -12. ? vec2(dist(p + vec2(.75, 0.)) - d, dist(p + vec2(0., .75)) - d) : vec2(0., -1.);
+      vec2 gn = g / max(length(g), 1e-4);
+      float t = clamp(-d / 8., 0., 1.), u = 1. - t;
+      float slope = min(u / sqrt(max(1. - u * u, .04)), 3.2) * mix(.45, 1., gloss);
+      vec3 n = normalize(vec3(gn * slope + rd / max(rr, 1.) * ripple * 1.4, 1.));
+      vec3 L = normalize(vec3(-.5, -.72, .62)), H = normalize(L + vec3(0., 0., 1.));
+      float dif = max(dot(n, L), 0.), nh = max(dot(n, H), 0.);
+      float fr = pow(1. - n.z, 1.5);
+      vec3 r = reflect(vec3(0., 0., -1.), n);
+      float env = smoothstep(.05, .75, -r.y) * smoothstep(1., .2, abs(r.x + .2));
+      vec3 c = col * (1. + .32 * (dif - L.z));
+      c = mix(c, c * c * .9, fr * .35);
+      c += (pow(nh, 140.) * 1.1 + pow(nh, 18.) * .08 + env * fr * .4) * gloss;
+      c += vec3(.06, .08, .2) * smoothstep(.0, 1., t) * (1. - t) * gloss * step(.5, col.b - col.r);
+      o = vec4(c, 1.) * a;
+    }
+    float sa = 0.;
+    if (a < 1.) { float ds = dist(p - vec2(5., 11.)); sa = (1. - smoothstep(-8., 16., ds)) * .24 * (1. - a); }
+    vec3 shc = mix(vec3(.04, .06, .1), col * .45, .55);
+    o += vec4(shc, 1.) * sa;
+  }
+  float ra = abs(ripple) * .16 * (1. - o.a);
+  o += vec4(ripple > 0. ? vec3(1.) : vec3(.12, .17, .45), 1.) * ra;
+  gl_FragColor = o;
+}`;
+  const glCanvas = $("gl");
+  let GL = null;
+  try {
+    const g = glCanvas.getContext("webgl", { premultipliedAlpha: true, antialias: false, alpha: true, preserveDrawingBuffer: false });
+    if (g) {
+      const sh = (type, src) => { const x = g.createShader(type); g.shaderSource(x, src); g.compileShader(x); if (!g.getShaderParameter(x, g.COMPILE_STATUS)) throw new Error(g.getShaderInfoLog(x)); return x; };
+      const pr = g.createProgram();
+      g.attachShader(pr, sh(g.VERTEX_SHADER, "attribute vec2 a; void main() { gl_Position = vec4(a, 0., 1.); }"));
+      g.attachShader(pr, sh(g.FRAGMENT_SHADER, FS)); g.linkProgram(pr);
+      if (!g.getProgramParameter(pr, g.LINK_STATUS)) throw new Error("link");
+      g.useProgram(pr);
+      const buf = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, buf); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW);
+      const al = g.getAttribLocation(pr, "a"); g.enableVertexAttribArray(al); g.vertexAttribPointer(al, 2, g.FLOAT, false, 0, 0);
+      const U = {}; ["uRes", "uS", "uB", "uC", "uR", "uK", "uRip"].forEach((k) => U[k] = g.getUniformLocation(pr, k));
+      const Bv = new Float32Array(N * 4), Cv = new Float32Array(N * 4), Rv = new Float32Array(N);
+      let scale = 1, soft = false;
+      try { const ri = g.getExtension("WEBGL_debug_renderer_info"); soft = /swiftshader|llvmpipe|software|basic render/i.test(ri ? g.getParameter(ri.UNMASKED_RENDERER_WEBGL) : ""); } catch (e) {}
+      GL = {
+        size() { const dpr = Math.min(window.devicePixelRatio || 1, 2.5); scale = Math.max(.5, Math.min(soft ? .8 : 2.4, boxScale * .72 * dpr * (soft ? .8 : 1.12))); glCanvas.width = Math.round(W * scale); glCanvas.height = Math.round(H * scale); g.viewport(0, 0, glCanvas.width, glCanvas.height); },
+        draw(k, rip) {
+          blobs.forEach((b, i) => { const c = b.c; Bv[i * 4] = c.x; Bv[i * 4 + 1] = c.y; Bv[i * 4 + 2] = Math.max(0, c.w); Bv[i * 4 + 3] = Math.max(0, c.h); Rv[i] = Math.max(0, c.r); Cv.set(b.col, i * 4); });
+          g.uniform2f(U.uRes, glCanvas.width, glCanvas.height); g.uniform1f(U.uS, scale); g.uniform4fv(U.uB, Bv); g.uniform4fv(U.uC, Cv); g.uniform1fv(U.uR, Rv); g.uniform1f(U.uK, k); g.uniform3f(U.uRip, rip[0], rip[1], rip[2]);
+          g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT); g.drawArrays(g.TRIANGLES, 0, 3);
+        },
+      };
+      glCanvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); GL = null; document.body.classList.remove("gl"); glCanvas.style.display = "none"; blobs.forEach((b) => { b.painted = null; }); });
+    }
+  } catch (e) { GL = null; }
+  if (GL) document.body.classList.add("gl"); else glCanvas.style.display = "none";
+  function glSize() { if (GL) GL.size(); }
+  glSize();
+  let rip = [0, 0, -1], ripT0 = 0, tscale = 1;
+  const ripple = (x, y) => { if (!reduce) { ripT0 = performance.now(); rip = [x, y, 0]; } };
   function paint(b) {
     const s = b.el.style, c = b.c;
     s.transform = `translate(${c.x.toFixed(1)}px, ${c.y.toFixed(1)}px)`;
@@ -359,18 +575,22 @@ button:focus-visible { outline: 2px solid var(--liquid); outline-offset: 3px; }
   }
   let boiling = false, sigma = 9, settledFor = 0, onSettle = null, last = performance.now();
   function frame(now) {
-    const dt = Math.min(2, (now - last) / 16.67); last = now;
+    // Frame-rate independent: slow devices take several small spring steps per frame instead of slowing the story down.
+    const raw = Math.min(8, (now - last) / 16.67), span = raw * tscale, steps = Math.max(1, Math.ceil(span / 1.25)), dt = span / steps; last = now;
     let energy = 0;
     for (const b of blobs) {
       let tgt = b.t;
       if (b.pool && b.i > 0) { const bob = Math.sin(now / 700 + b.i) * (boiling ? 26 + rnd(b.i, 4) * 60 : 3); tgt = { ...b.t, y: b.t.y + (boiling ? -Math.abs(bob) : bob) }; }
-      if (now < b.delay) { paint(b); continue; }
-      for (const p of ["x", "y", "w", "h", "r"]) { const a = (tgt[p] - b.c[p]) * b.k - b.v[p] * b.d; b.v[p] += a * dt; b.c[p] += b.v[p] * dt; energy += Math.abs(b.v[p]); }
-      paint(b);
+      if (GL) { const tc = TONES[b.tone] || TONES.ink, f = Math.min(1, .07 * raw); for (let q = 0; q < 4; q++) b.col[q] += (tc[q] - b.col[q]) * f; }
+      if (now < b.delay) { GL || paint(b); continue; }
+      for (const p of ["x", "y", "w", "h", "r"]) { for (let n = 0; n < steps; n++) { const a = (tgt[p] - b.c[p]) * b.k - b.v[p] * b.d; b.v[p] += a * dt; b.c[p] += b.v[p] * dt; } energy += Math.abs(b.v[p]); }
+      GL || paint(b);
     }
     const avg = energy / N;
     sigma += (3 + Math.min(8, avg * 2.4) - sigma) * 0.15;
-    blur.setAttribute("stdDeviation", sigma.toFixed(2));
+    if (GL) { if (!liquidLayer.classList.contains("hide")) { if (rip[2] >= 0) { rip[2] = (now - ripT0) / 1000; if (rip[2] > 3.5) rip[2] = -1; } GL.draw(2 + Math.max(0, sigma - 3) * 2.3, rip); } }
+    else blur.setAttribute("stdDeviation", sigma.toFixed(2));
+    rig(now, raw); Atmo.draw(now, raw);
     if (onSettle) { settledFor = avg < 0.12 ? settledFor + 1 : 0; if (settledFor > 8) { const f = onSettle; onSettle = null; f(); } }
     requestAnimationFrame(frame);
   }
@@ -403,17 +623,18 @@ button:focus-visible { outline: 2px solid var(--liquid); outline-offset: 3px; }
       const b = free.splice(bi, 1)[0];
       b.pool = false; b.tone = r.blk.tone; b.t = { x: r.x, y: r.y, w: r.w, h: r.h, r: r.r }; spring(b);
       b.delay = now + (rects.length - j) * 55 + rnd(b.i, j) * 80;
-      if (instant) { Object.assign(b.c, b.t); for (const k in b.v) b.v[k] = 0; b.delay = 0; }
+      if (instant) { Object.assign(b.c, b.t); for (const k in b.v) b.v[k] = 0; b.delay = 0; b.col = (TONES[b.tone] || TONES.ink).slice(); }
     });
     free.forEach((b) => { b.pool = true; b.t = { ...b.home }; });
     boiling = false;
     build(rects, ui);
     if (!instant && !quiet) Snd.pour();
+    if (!instant && !quiet) ripple(W / 2, FLOOR);
     const done = () => { ui.classList.add("on"); if (!instant && !quiet) Snd.settle(); after && after(); };
     if (instant || reduce) done(); else { settledFor = 0; onSettle = done; }
   }
   function pour(app, opts = {}) { melt(false); later(() => form(app, opts), reduce ? 0 : 650); }
-  function instantPool(tone) { blobs.forEach((b) => { b.pool = true; b.t = { ...b.home }; Object.assign(b.c, b.home); for (const k in b.v) b.v[k] = 0; b.delay = 0; b.tone = tone || "ink"; spring(b); }); ui.classList.remove("on"); ui.replaceChildren(); onSettle = null; }
+  function instantPool(tone) { blobs.forEach((b) => { b.pool = true; b.t = { ...b.home }; Object.assign(b.c, b.home); for (const k in b.v) b.v[k] = 0; b.delay = 0; b.tone = tone || "ink"; b.col = (TONES[b.tone] || TONES.ink).slice(); spring(b); }); ui.classList.remove("on"); ui.replaceChildren(); onSettle = null; }
 
   function build(rs, into) {
     into.replaceChildren();
@@ -539,8 +760,13 @@ button:focus-visible { outline: 2px solid var(--liquid); outline-offset: 3px; }
   function vesselAt(side) { vwrap.style.left = side === "center" ? (520 - 320 * .72) / 2 + "px" : 520 - 320 * .72 - 6 + "px"; }
   function world(liquid, from) {
     const f = $("flood");
-    if (liquid) { if (from) { f.style.setProperty("--fx", from[0] + "px"); f.style.setProperty("--fy", from[1] + "px"); } f.classList.remove("off"); f.classList.add("on"); }
+    if (liquid) {
+      if (from) { const bl = $("bloom"); [f, bl].forEach((n) => { n.style.setProperty("--fx", from[0] + "px"); n.style.setProperty("--fy", from[1] + "px"); }); if (!reduce) { bl.classList.remove("on"); void bl.offsetWidth; bl.classList.add("on"); } }
+      if (!from && !f.classList.contains("on")) { f.style.transition = "none"; f.classList.remove("off"); f.classList.add("on"); void f.offsetWidth; f.style.transition = ""; }
+      f.classList.remove("off"); f.classList.add("on");
+    }
     else { f.classList.remove("on"); f.classList.add("off"); }
+    Atmo.set(liquid); document.body.classList.remove("hero");
     document.body.classList.toggle("liquid", liquid);
     vessel.classList.toggle("grey", !liquid);
     Snd.bed(liquid ? "liquid" : "grey");
@@ -566,13 +792,14 @@ button:focus-visible { outline: 2px solid var(--liquid); outline-offset: 3px; }
     // 1. A box arrives. You open it, feed it disks, and restart.
     { eyebrow: "1994", enter() {
       show("props"); world(false); say("Here's your software.");
+      pose("scale(1.14) translateY(14px)", "cut"); later(() => pose("scale(1.06) translateY(6px)", "slow"), 50);
       const c = el("div", "carton"); props.append(c);
       c.append(el("div", "brand", "OFFICE\nSUITE 4.0"), el("div", "stripe"), el("div", "fine", "For IBM-compatible PCs · 4 MB RAM · three 3½″ diskettes · Version 4.0"), el("div", "yours", "YOURS"));
       later(() => Snd.thud(), 620);
       let tip; later(() => { tip = nudge(c, "Open it"); }, 1100);
       c.onclick = (e) => {
         e.stopPropagation(); if (c.classList.contains("open")) return; tip && tip.remove(); c.classList.remove("nudge"); c.classList.add("open"); Snd.thud();
-        say("Install it.");
+        say("Install it."); pose("");
         let bar, msg, ok, disk = 1;
         const w = win("Setup", 100, 90, 320, (b) => {
           msg = el("div", "", "Copying files… Disk 1 of 3"); const p = el("div", "progress"); bar = el("b"); p.append(bar);
@@ -588,7 +815,7 @@ button:focus-visible { outline: 2px solid var(--liquid); outline-offset: 3px; }
           const bo = el("div", "blackout on"); props.append(bo); Snd.off();
           later(() => {
             [...props.children].forEach((n) => n !== bo && n.remove());
-            say("It's the same one everyone got.");
+            say("It's the same one everyone got."); pose("scale(1.18)", "cut"); later(() => pose("scale(.94)", "slow"), 30);
             const crowd = el("div", "crowd"); props.append(crowd);
             for (let k = 0; k < 126; k++) { const p = el("div", "person" + (k === 67 ? " you" : "")); p.append(el("b"), el("s")); p.style.animationDelay = (reduce ? 0 : k * 14) + "ms"; crowd.append(p); if (k % 9 === 0) later(() => Snd.tick(), k * 14); }
             later(() => ready(), 2200);
@@ -598,7 +825,7 @@ button:focus-visible { outline: 2px solid var(--liquid); outline-offset: 3px; }
     } },
     // 2. You try to use it. It has rules. Every OK breeds another dialog.
     { eyebrow: "2003", enter() {
-      show("props"); world(false); say("Now use it its way.");
+      show("props"); world(false); say("Now use it its way."); pose("scale(1.02)", "cut");
       let open = 0, spawned = 0;
       const MSGS = [["Validation", "Required field missing: Cost center."], ["Error", "An unexpected error has occurred. Error code 0x80004005."], ["Session", "Your session has expired. Please log in again."],
         ["Confirm", "Are you sure you want to continue?"], ["Password policy", "Passwords need 12 characters, a symbol, and must not match your last 24."], ["Updates", "Updates are ready. Restart now?"], ["Access denied", "Please contact your administrator."]];
@@ -620,13 +847,14 @@ button:focus-visible { outline: 2px solid var(--liquid); outline-offset: 3px; }
           b.append(el("div", "", m), btnRow(ok)); ok.classList.add("nudge");
         });
         Snd.ding(); props.append(w);
+        document.body.style.setProperty("--press", Math.min(1, spawned / 6).toFixed(2));
         if (k === 2) say("Click OK.");
         if (k === 4) say("Keep clicking OK.");
       }
     } },
     // 3. You ask for a change. Years pass.
     { eyebrow: "2011", enter() {
-      show("props"); world(false); say("…you asked for a change.");
+      show("props"); world(false); say("…you asked for a change."); pose("scale(1.04)", "cut");
       let st, sum;
       const w = win("Feature request #48213", 30, 40, 460, (b) => {
         sum = el("span", "input", ""); const r1 = el("div", "field"); r1.append(el("span", "", "Summary"), sum);
@@ -639,15 +867,15 @@ button:focus-visible { outline: 2px solid var(--liquid); outline-offset: 3px; }
       const big = el("div", "bigyear", "2011"); props.append(big);
       function wait() {
         props.querySelectorAll(".tip").forEach((t) => t.remove());
-        say("Then you waited."); st.textContent = "Submitted"; big.classList.add("on");
+        say("Then you waited."); st.textContent = "Submitted"; big.classList.add("on"); pose("scale(.9) translateY(-10px)", "slow");
         const steps = [["2012", "Under review"], ["2013", "Under review"], ["2015", "Planned for Q3"], ["2016", "Planned for Q3"], ["2017", "Backlog"], ["2019", "Needs more votes (212)"], ["2021", "Backlog"], ["2022", "Won't fix"]];
-        steps.forEach(([y, s], k) => later(() => { big.textContent = y; year.textContent = y; st.textContent = s; Snd.tick(); if (k === steps.length - 1) { props.append(el("div", "stamp", "WON'T FIX")); Snd.stamp(); } }, 700 + k * 520));
+        steps.forEach(([y, s], k) => later(() => { big.textContent = y; year.textContent = y; st.textContent = s; Snd.tick(); if (k === steps.length - 1) { props.append(el("div", "stamp", "WON'T FIX")); Snd.stamp(); shake(); } }, 700 + k * 520));
         later(() => { say("For years."); ready(); }, 700 + steps.length * 520 + 900);
       }
     } },
     // 4. It asks you. You answer. The first color appears.
     { eyebrow: "", enter() {
-      show("liquid"); world(false); vesselAt("right"); meta(); bubbles.replaceChildren();
+      show("liquid"); world(false); vesselAt("right"); meta(); bubbles.replaceChildren(); pose("", "cut");
       instantPool("grey"); form(clone("expense"), { instant: true });
       say("Then one day, it asked.");
       const ask = el("div", "bubble sys", "What do you need?"); later(() => { bubbles.append(ask); Snd.ding(); }, 900);
@@ -657,20 +885,23 @@ button:focus-visible { outline: 2px solid var(--liquid); outline-offset: 3px; }
         me.classList.add("ink"); Snd.plink();
         ui.classList.remove("on");
         const d = blobs.find((b) => b.pool && b.i > 0);
-        d.pool = false; d.tone = "ink"; Object.assign(d.c, { x: W / 2 - 14, y: -80, w: 28, h: 34, r: 14 }); for (const k in d.v) d.v[k] = 0;
+        d.pool = false; d.tone = "ink"; d.col = TONES.ink.slice(); Object.assign(d.c, { x: W / 2 - 12, y: -70, w: 24, h: 36, r: 12 }); for (const k in d.v) d.v[k] = 0;
         d.t = { x: W / 2 - 10, y: 70, w: 20, h: 20, r: 10 }; d.k = 0.03; d.d = 0.12; d.delay = 0;
+        // Slow motion: the room darkens, the camera leans in on the vessel, time stretches.
+        const vr = vessel.getBoundingClientRect();
+        if (!reduce) { tscale = .38; document.body.classList.add("hero"); Snd.fall(); pose(focusOn(vr.left + vr.width / 2, vr.top + vr.height * .28, 1.32), "slow"); }
         later(() => {
-          Snd.plink(); Snd.swell();
+          tscale = 1; Snd.plink(); Snd.swell(); Snd.impact(); ripple(W / 2, 80); pose("");
           blobs.forEach((b) => { if (b === d) return; const dist = Math.hypot(b.c.x + b.c.w / 2 - W / 2, b.c.y + b.c.h / 2 - 70); later(() => { b.tone = b.tone === "greysoft" ? "soft" : "ink"; }, dist * 2.2); });
           const r = vessel.getBoundingClientRect(); world(true, [r.left + r.width / 2, r.top + 70 * r.height / H]);
           say('And it <span class="liq">listened.</span>');
-          later(() => { const t0 = performance.now(); pour(clone("tide1"), { after: () => { meta("v1", `made in ${((performance.now() - t0) / 1000).toFixed(1)} s · for 1 person`); ready(); } }); }, 1200);
-        }, 650);
+          later(() => { const t0 = performance.now(); pour(clone("tide1"), { after: () => { meta("v1", `made in ${((performance.now() - t0) / 1000).toFixed(1)} s · for 1 person`); ready(); } }); }, 1300);
+        }, reduce ? 650 : 1500);
       }
     } },
     // 5. You change your mind. Twice.
     { eyebrow: "", enter() {
-      show("liquid"); world(true); vesselAt("right"); bubbles.replaceChildren(); meta("v1", "for 1 person");
+      show("liquid"); world(true); vesselAt("right"); bubbles.replaceChildren(); meta("v1", "for 1 person"); pose("", "cut");
       instantPool("ink"); form(clone("tide1"), { instant: true, quiet: true });
       say("Change your mind.");
       const a = el("div", "bubble me"); later(() => { bubbles.append(a); mash("Add tomorrow. Ping me at low tide.", { into: a, onDone: () => {
@@ -680,7 +911,7 @@ button:focus-visible { outline: 2px solid var(--liquid); outline-offset: 3px; }
     } },
     // 6. Everyone gets their own.
     { eyebrow: "", enter() {
-      show("minis"); world(true); say('Yours is <span class="liq">only yours.</span>');
+      show("minis"); world(true); pose("scale(1.06)", "cut"); later(() => pose("", "slow"), 40); say('Yours is <span class="liq">only yours.</span>');
       const m = $("minis"); m.replaceChildren();
       [["Nora, 8", "her reading shelf", "reading"], ["Theo", "Thursday's dinner", "split"], ["Ama", "her sourdough starter", "starter"]].forEach(([who, what, k], n) => {
         const col = el("div", "minicol"); col.style.animationDelay = (reduce ? 0 : 300 + n * 260) + "ms";
@@ -694,9 +925,9 @@ button:focus-visible { outline: 2px solid var(--liquid); outline-offset: 3px; }
     } },
     // 7. You're done with it. You let it go.
     { eyebrow: "", enter() {
-      show("liquid"); world(true); vesselAt("center"); bubbles.replaceChildren(); meta();
+      show("liquid"); world(true); vesselAt("center"); bubbles.replaceChildren(); meta(); pose("", "cut");
       instantPool("ink");
-      const app = clone("tide3"); app.rows.push(B("I'm done with this", "ink", (c) => { c.classList.remove("nudge"); evaporate(); Snd.vapor(); say('So it <span class="liq">evaporates.</span>'); later(() => { say("Nothing to update. Nothing to maintain."); ready(); }, 2600); }));
+      const app = clone("tide3"); app.rows.push(B("I'm done with this", "ink", (c) => { c.classList.remove("nudge"); evaporate(); Snd.vapor(); pose("translateY(46px) scale(.95)", "slow"); say('So it <span class="liq">evaporates.</span>'); later(() => { say("Nothing to update. Nothing to maintain."); ready(); }, 2600); }));
       form(app, { instant: true, quiet: true });
       say("Season's over?");
       later(() => { const btn = ui.lastChild; btn && btn.classList.add("nudge"); }, 900);
@@ -704,7 +935,7 @@ button:focus-visible { outline: 2px solid var(--liquid); outline-offset: 3px; }
     // 8. Your turn.
     { eyebrow: "", finale: true, enter() {
       show("liquid"); world(true); vesselAt("center"); bubbles.replaceChildren(); meta();
-      instantPool("ink"); Snd.chord();
+      instantPool("ink"); Snd.chord(); pose("translateY(40px) scale(.95)", "cut"); later(() => pose(""), 40);
       head.innerHTML = '<span class="w">Software</span> <span class="w">is</span> <span class="w liq">liquid.</span>'; waveHead();
       extra.append(finaleForm());
       current = clone("runs"); later(() => pour(current), 700);
@@ -779,7 +1010,9 @@ Rules: a 288px-wide phone app, 12 columns; row heights plus 12px per gap stay un
   let at = -1;
   function go(i) {
     i = Math.max(0, Math.min(SCENES.length - 1, i));
-    clearScene(); unready(); onSettle = null; ctl?.abort();
+    clearScene(); unready(); onSettle = null; ctl?.abort(); tscale = 1; document.body.style.setProperty("--press", "0");
+    // Continuous shots (same vessel, same place) don't cut; everything else is one dolly through space.
+    if (at >= 0 && !(i === at + 1 && (i === 4 || i === 7))) dolly();
     at = i; const s = SCENES[i];
     props.replaceChildren(); extra.replaceChildren(); head.removeAttribute("aria-label");
     year.textContent = s.eyebrow || "";
