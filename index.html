@@ -199,6 +199,11 @@ body.liquid .bubble.me.ink { background: var(--liquid); color: var(--on-liquid);
 .mini .ui { pointer-events: none; }
 .mini .cell.ink { background: linear-gradient(160deg, #3A4DF2, var(--liquid) 45%, #1A2CC8); } .mini .cell.soft { background: linear-gradient(160deg, #CED5FF, var(--liquid-soft) 50%, #AAB5FA); }
 .mini .cell { box-shadow: inset 2px 3px 0 -1px rgba(255,255,255,.55), inset -2px -4px 8px rgba(10,20,120,.18), 6px 12px 16px -8px rgba(20,34,160,.4); }
+/* Act three: the glass */
+#cup { position: absolute; left: 0; top: -420px; width: 520px; height: 860px; pointer-events: none; }
+.cutbtn { border: 0; background: var(--ink); color: var(--paper); font: 600 15px var(--body); padding: 12px 22px; border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; gap: 10px; animation: pop .4s both; box-shadow: 0 14px 30px -12px rgba(14,24,28,.5); }
+.cutbtn::before { content: ""; width: 9px; height: 9px; border-radius: 2px; background: currentColor; }
+.cutbtn.nudge::after { border-radius: 999px; color: var(--ink); }
 .minicol .who { font: 600 15px var(--body); color: var(--ink); text-align: center; }
 .minicol .who span { display: block; font: 500 11px var(--mono); color: var(--muted); }
 
@@ -240,7 +245,6 @@ button:focus-visible { outline: 2px solid var(--liquid); outline-offset: 3px; }
 @media (max-width: 640px) { form.wish label { display: none; } .app { padding-block: 34px 14px; } .cap { min-height: 128px; } .chip.skip { display: none; } }
 @media (prefers-reduced-motion: reduce) { .pop, .carton, .person, .minicol, .bubble, h1 .wd, .stamp, .tip, #move.arrive, .ghost, #bloom.on { animation: none; } .ghost { display: none; } #flood.on, #cam { transition: none; } }
 </style>
-
 <style>body { margin: 0; } :root { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }</style>
 </head>
 <body>
@@ -287,6 +291,7 @@ button:focus-visible { outline: 2px solid var(--liquid); outline-offset: 3px; }
           </div>
         </div>
       </div>
+      <div class="layer hide" id="glassLayer"><canvas id="cup" aria-label="A glass filling with water" role="img"></canvas></div>
       <div class="layer hide" id="minisLayer"><div class="minis" id="minis"></div></div>
     </div>
    </div></div></div>
@@ -308,11 +313,12 @@ button:focus-visible { outline: 2px solid var(--liquid); outline-offset: 3px; }
 
   // ======================= Sound: everything synthesized, nothing loaded =======================
   const Snd = (() => {
-    let ctx = null, master = null, verb = null, noiseBuf = null, enabled = true, hum = null, pad = null;
+    let ctx = null, mlp = null, flow = null, flowBp = null, master = null, verb = null, noiseBuf = null, enabled = true, hum = null, pad = null;
     function init() {
       if (ctx) return;
       try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
-      master = ctx.createGain(); master.gain.value = enabled ? .9 : 0; master.connect(ctx.destination);
+      master = ctx.createGain(); master.gain.value = enabled ? .9 : 0;
+      mlp = ctx.createBiquadFilter(); mlp.type = "lowpass"; mlp.frequency.value = 20000; mlp.Q.value = .5; master.connect(mlp); mlp.connect(ctx.destination);
       noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       // A small generated room, so the liquid sounds have air around them.
       verb = ctx.createConvolver(); const len = ctx.sampleRate * 2.4, ir = ctx.createBuffer(2, len, ctx.sampleRate);
@@ -371,7 +377,21 @@ button:focus-visible { outline: 2px solid var(--liquid); outline-offset: 3px; }
       bloop(f = 400, at = 0, peak = .18) { tone("sine", f, .12, peak, { to: f * 1.9, at, wet: .5 }); },
       pour() { for (let i = 0; i < 14; i++) this.bloop(260 + Math.random() * 520, i * .055 + Math.random() * .04, .1 + Math.random() * .1); },
       settle() { tone("sine", 784, .9, .1, { wet: .8 }); tone("sine", 1175, 1.1, .06, { at: .08, wet: .8 }); },
-      vapor() { for (let i = 0; i < 18; i++) tone("sine", 900 + Math.random() * 900, 1.2, .03, { to: 2600 + Math.random() * 2400, at: i * .09, wet: .9 }); noise(2.4, .08, { type: "highpass", f: 2000, to: 9000, wet: .8 }); },
+      // A glass filling: running water whose resonance rises as the glass fills; under too much, everything goes muffled.
+      flowOn(on) {
+        if (!ctx) return;
+        if (!flow) {
+          flow = ctx.createGain(); flow.gain.value = 0; out(flow, .4);
+          const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
+          flowBp = ctx.createBiquadFilter(); flowBp.type = "bandpass"; flowBp.frequency.value = 500; flowBp.Q.value = 6;
+          const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 1400;
+          const g1 = ctx.createGain(); g1.gain.value = .9; const g2 = ctx.createGain(); g2.gain.value = .35;
+          s.connect(flowBp); flowBp.connect(g1); g1.connect(flow); s.connect(lp); lp.connect(g2); g2.connect(flow); s.start();
+        }
+        flow.gain.cancelScheduledValues(ctx.currentTime); flow.gain.setTargetAtTime(on ? .22 : 0, ctx.currentTime, on ? .08 : .12);
+      },
+      flowPitch(f) { if (flowBp) flowBp.frequency.setTargetAtTime(420 + f * 1300, ctx.currentTime, .1); },
+      muffle(on) { if (mlp) mlp.frequency.setTargetAtTime(on ? 520 : 20000, ctx.currentTime, on ? .6 : .25); },
       // The drop, in slow motion: air rushing up, then a deep, soft landing under the plink.
       fall() { noise(1.5, .16, { type: "bandpass", f: 260, to: 2600, q: .8, wet: .7 }); tone("sine", 196, 1.5, .05, { to: 392, wet: .8 }); },
       impact() { tone("sine", 62, 1.6, .7, { to: 30 }); noise(.5, .12, { type: "lowpass", f: 900, to: 120, wet: .6 }); },
@@ -388,7 +408,7 @@ button:focus-visible { outline: 2px solid var(--liquid); outline-offset: 3px; }
   // ---- Fit the 520×440 stage to the screen ----
   const box = $("box"), wrap = $("stagewrap");
   let boxScale = 1;
-  const fit = () => { const s = Math.min(wrap.clientWidth / 520, wrap.clientHeight / 440, 1.7); boxScale = Math.max(.3, s); box.style.transform = `translate(-50%, -50%) scale(${boxScale})`; try { glSize(); } catch (e) {} };
+  const fit = () => { const s = Math.min(wrap.clientWidth / 520, wrap.clientHeight / 440, 1.7); boxScale = Math.max(.3, s); box.style.transform = `translate(-50%, -50%) scale(${boxScale})`; try { glSize(); Glass.size(); } catch (e) {} };
   new ResizeObserver(fit).observe(wrap); fit();
 
   // ======================= Atmosphere: the key light's beam and the dust in it =======================
@@ -591,6 +611,7 @@ void main() {
     if (GL) { if (!liquidLayer.classList.contains("hide")) { if (rip[2] >= 0) { rip[2] = (now - ripT0) / 1000; if (rip[2] > 3.5) rip[2] = -1; } GL.draw(2 + Math.max(0, sigma - 3) * 2.3, rip); } }
     else blur.setAttribute("stdDeviation", sigma.toFixed(2));
     rig(now, raw); Atmo.draw(now, raw);
+    if (!glassLayer.classList.contains("hide")) Glass.draw(now, raw);
     if (onSettle) { settledFor = avg < 0.12 ? settledFor + 1 : 0; if (settledFor > 8) { const f = onSettle; onSettle = null; f(); } }
     requestAnimationFrame(frame);
   }
@@ -673,17 +694,6 @@ void main() {
     const b = blobs.find((x) => !x.pool && Math.abs(x.t.y - r.y) < 1 && Math.abs(x.t.x - r.x) < 1);
     if (b) { b.v.y -= 6; b.v.h += 8; b.v.w -= 6; b.v.x += 3; }
   }
-  function evaporate() {
-    ui.classList.remove("on"); onSettle = null;
-    const now = performance.now();
-    blobs.forEach((b) => {
-      b.pool = false; const s = 8 + rnd(b.i, 11) * 18;
-      b.t = { x: 20 + rnd(b.i, 12) * (W - 40), y: -120 - rnd(b.i, 13) * 260, w: s, h: s, r: s / 2 };
-      b.k = 0.012 + rnd(b.i, 14) * 0.012; b.d = 0.12;
-      b.delay = now + (b.i === 0 ? 1400 : 200 + (1 - b.c.y / H) * 300 + rnd(b.i, 15) * 900);
-      if (b.i === 0) b.t = { x: W / 2, y: -200, w: 30, h: 30, r: 15 };
-    });
-  }
 
   // ---- App recipes ----
   const T = (text, sub, tone = "ink") => ({ h: 64, blocks: [{ w: 12, kind: "title", tone, text, sub }] });
@@ -752,11 +762,15 @@ void main() {
   let advanceReady = false;
   function ready(text = "click to continue") { advanceReady = true; $("cueText").textContent = text; cue.classList.add("on"); }
   function unready() { advanceReady = false; cue.classList.remove("on"); }
-  const autoNext = (ms) => later(() => go(at + 1), ms);
+  // Reading time is never shortened, even with reduced motion.
+  const autoNext = (ms) => { const t = setTimeout(() => go(at + 1), ms); timers.push(t); return t; };
+  // The scene's ending is clear: a tap moves on sooner, otherwise it moves on by itself.
+  const thenNext = (ms) => { ready(); autoNext(ms); };
 
   // ======================= World switches =======================
   const liquidLayer = $("liquidLayer"), minisLayer = $("minisLayer"), bubbles = $("bubbles"), vmeta = $("vmeta");
-  function show(layer) { props.classList.toggle("hide", layer !== "props"); liquidLayer.classList.toggle("hide", layer !== "liquid"); minisLayer.classList.toggle("hide", layer !== "minis"); }
+  const glassLayer = $("glassLayer");
+  function show(layer) { props.classList.toggle("hide", layer !== "props"); liquidLayer.classList.toggle("hide", layer !== "liquid"); minisLayer.classList.toggle("hide", layer !== "minis"); glassLayer.classList.toggle("hide", layer !== "glass"); }
   function vesselAt(side) { vwrap.style.left = side === "center" ? (520 - 320 * .72) / 2 + "px" : 520 - 320 * .72 - 6 + "px"; }
   function world(liquid, from) {
     const f = $("flood");
@@ -773,18 +787,153 @@ void main() {
   }
   function meta(big, small) { vmeta.replaceChildren(); if (big != null) { vmeta.append(el("b", "", big)); vmeta.append(document.createTextNode(small || "")); } }
 
+  // ======================= The glass: you, filled with software =======================
+  const Glass = (() => {
+    const cv = $("cup"), cx = cv.getContext("2d");
+    const CX = 260, RIM = 58, FLOORY = 396, IB = 370, TOPH = 96, BOTH = 76, WALL = 7, CAP = IB - RIM;
+    const half = (y) => BOTH + (TOPH - BOTH) * (IB - y) / (IB - RIM);
+    let k = 1, hold = 0, V = 0, Vt = null, pouring = false, head = -440, tail = -440, spill = 0, puddle = 0, amp = .6, slosh = 0, t = 0, blocks = [], drops = [], onFull = null, onOver = null, overflowed = false;
+    const LIQ = [34, 54, 232], GREY = [168, 170, 166];
+    function size() { const dpr = Math.min(window.devicePixelRatio || 1, 2.5); k = Math.min(3, boxScale * dpr * 1.08); cv.width = Math.round(520 * k); cv.height = Math.round(860 * k); }
+    // The old software: rigid pieces that never fill the glass. Gaps everywhere, one sticks out over the rim.
+    const PIECES = [[-72, 0, 80, 62, -.02], [16, 0, 56, 46, .04], [-64, 62, 58, 54, .07], [8, 47, 70, 42, -.06], [-40, 112, 96, 38, .12], [-46, 150, 68, 60, -.17]];
+    function reset() {
+      V = 0; Vt = null; hold = 0; pouring = false; head = tail = -440; spill = 0; puddle = 0; amp = .6; slosh = 0; drops = []; onFull = onOver = null; overflowed = false;
+      blocks = PIECES.map(([x, y, w, h, rot], i) => ({ x: CX + x, y: IB - y, w, h, rot, t0: 0, meld: 0, i }));
+      size();
+    }
+    function dropIn(i, at) { blocks[i].t0 = at; }
+    const surfaceAt = (x, lv) => lv + amp * (Math.sin(x * .05 + t * 3) * .6 + Math.sin(x * .11 - t * 4.3) * .4) + slosh * Math.sin(x * .03 + t * 5) - (pouring && head >= lv - 2 ? 3.5 * Math.exp(-Math.pow((x - CX) / 16, 2)) : 0);
+    function waterPath(lv, over) {
+      const top = Math.max(lv, RIM - (over ? 5 : 0)), hl = half(Math.max(top, RIM)), n = 40;
+      cx.beginPath(); cx.moveTo(CX - BOTH, IB);
+      for (let j = 0; j <= n; j++) { const x = CX - hl + (2 * hl) * j / n; let y = surfaceAt(x, top); if (over) y = Math.min(y, RIM) - 5 * Math.sin(Math.PI * j / n); cx.lineTo(x, y); }
+      cx.lineTo(CX + BOTH, IB); cx.closePath();
+    }
+    const lerp = (a, b, f) => a.map((v, i) => Math.round(v + (b[i] - v) * f));
+    function draw(now, dt) {
+      t = now / 1000;
+      // flow
+      if (pouring) { head = Math.min(head + 20 * dt, 999); }
+      if (!pouring && tail > -440) tail += 26 * dt;
+      const lv = IB - V;
+      const flowing = head >= lv - 4 && tail < lv;
+      if (flowing && pouring) V = hold > now ? Math.min(CAP * .995, V + 1.75 * dt) : V + 1.75 * dt;
+      if (Vt != null) { V += (Vt - V) * Math.min(1, .03 * dt); spill *= Math.pow(.9, dt); }
+      if (onFull && V > CAP * .985) { V = Math.min(V, CAP * .995); const f = onFull; onFull = null; f(); }
+      if (hold > now) V = Math.min(V, CAP * .995);
+      if (V > CAP) { const ex = V - CAP; V = CAP; spill += (ex * 6 - spill) * .2; puddle = Math.min(140, puddle + ex * .55); if (!overflowed) { overflowed = true; onOver && onOver(); } } else if (Vt == null) spill *= Math.pow(.92, dt);
+      if (Vt != null) puddle *= Math.pow(.985, dt);
+      amp += ((pouring && flowing ? 2.4 : .55) - amp) * .04 * dt; slosh *= Math.pow(.97, dt);
+      Snd.flowPitch(V / CAP);
+      if (flowing && Math.random() < .5 * dt && !reduce) drops.push({ x: CX + (Math.random() - .5) * 10, y: lv - 2, vx: (Math.random() - .5) * 2.6, vy: -1.5 - Math.random() * 2.2, r: .8 + Math.random() * 1.6 });
+      if (spill > .3 && Math.random() < .25 * dt && !reduce) { const sd = Math.random() < .5 ? -1 : 1; drops.push({ x: CX + sd * (TOPH + WALL + 2), y: RIM + 4, vx: sd * (.4 + Math.random()), vy: .5, r: 1 + Math.random() * 1.8 }); }
+      drops = drops.filter((d) => { d.vy += .14 * dt; d.x += d.vx * dt; d.y += d.vy * dt; return d.y < FLOORY + 2 && !(d.y > IB - V + 2 && Math.abs(d.x - CX) < half(Math.max(RIM, d.y)) && d.vy > 0); });
+
+      cx.setTransform(k, 0, 0, k, 0, 420 * k); cx.clearRect(0, -420, 520, 860);
+      // floor shadow + puddle
+      let g = cx.createRadialGradient(CX + 14, FLOORY + 2, 4, CX + 14, FLOORY + 2, 150); g.addColorStop(0, "rgba(14,24,40,.22)"); g.addColorStop(1, "rgba(14,24,40,0)");
+      cx.fillStyle = g; cx.beginPath(); cx.ellipse(CX + 14, FLOORY + 2, 150, 12, 0, 0, 6.283); cx.fill();
+      if (puddle > 1) {
+        const pw = TOPH + 6 + puddle, ph = 5 + puddle * .06;
+        g = cx.createLinearGradient(0, FLOORY - ph, 0, FLOORY + ph); g.addColorStop(0, "rgba(70,90,245,.95)"); g.addColorStop(1, "rgba(26,40,200,.95)");
+        cx.fillStyle = g; cx.beginPath(); cx.ellipse(CX, FLOORY, pw, ph, 0, 0, 6.283); cx.fill();
+        cx.strokeStyle = "rgba(255,255,255,.5)"; cx.lineWidth = 1; cx.beginPath(); cx.ellipse(CX, FLOORY - ph * .35, pw * .82, ph * .45, 0, 3.4, 6.0); cx.stroke();
+      }
+      // glass interior (back)
+      cx.fillStyle = "rgba(255,255,255,.32)"; cx.beginPath(); cx.moveTo(CX - TOPH, RIM); cx.lineTo(CX + TOPH, RIM); cx.lineTo(CX + BOTH, IB); cx.lineTo(CX - BOTH, IB); cx.closePath(); cx.fill();
+      // water
+      if (V > .5) {
+        const over = spill > .3;
+        cx.save(); cx.beginPath(); cx.rect(0, RIM - 14, 520, 500); cx.clip();
+        waterPath(lv, over);
+        g = cx.createLinearGradient(0, Math.max(RIM, lv), 0, IB); g.addColorStop(0, "#4659F6"); g.addColorStop(.35, "#2A3FEC"); g.addColorStop(1, "#1726BF");
+        cx.fillStyle = g; cx.fill();
+        // light through the water: a soft vertical caustic and a bright meniscus line
+        cx.save(); cx.clip();
+        g = cx.createLinearGradient(CX - TOPH, 0, CX + TOPH, 0); g.addColorStop(.08, "rgba(255,255,255,.0)"); g.addColorStop(.2, "rgba(255,255,255,.2)"); g.addColorStop(.32, "rgba(255,255,255,0)"); g.addColorStop(.8, "rgba(10,16,90,0)"); g.addColorStop(.95, "rgba(10,16,90,.25)");
+        cx.fillStyle = g; cx.fillRect(0, 0, 520, 440);
+        cx.restore();
+        const hl = half(Math.max(lv, RIM)); cx.beginPath();
+        for (let j = 0; j <= 40; j++) { const x = CX - hl + 2 * hl * j / 40; let y = surfaceAt(x, Math.max(lv, RIM - (over ? 5 : 0))); if (over) y = Math.min(y, RIM) - 5 * Math.sin(Math.PI * j / 40); j ? cx.lineTo(x, y + 1) : cx.moveTo(x, y + 1); }
+        cx.strokeStyle = "rgba(220,228,255,.85)"; cx.lineWidth = 1.6; cx.stroke();
+        cx.restore();
+      }
+      // the rigid pieces, dropping in, then melding into the water
+      blocks.forEach((b) => {
+        if (!b.t0 || now < b.t0) return;
+        const p = reduce ? 1 : Math.min(1, (now - b.t0) / 520), e = 1 - Math.pow(1 - p, 3) * Math.cos(p * 4.2) ;
+        const cyB = b.y - b.h / 2;
+        if (lv < cyB + 4 && V > 4) b.meld = Math.min(1, b.meld + .022 * dt);
+        if (b.meld >= 1) return;
+        const m = b.meld, y = b.y - (1 - e) * 360, col = lerp(GREY, LIQ, m);
+        cx.save(); cx.translate(b.x + b.w / 2, y - b.h / 2); cx.rotate(b.rot * (1 - m)); cx.scale(1 - m * .25, 1 - m * .35);
+        cx.globalAlpha = 1 - m * m;
+        const r = 2 + m * Math.min(b.w, b.h) * .45;
+        cx.fillStyle = `rgb(${col})`; cx.beginPath(); if (cx.roundRect) cx.roundRect(-b.w / 2, -b.h / 2, b.w, b.h, r); else cx.rect(-b.w / 2, -b.h / 2, b.w, b.h); cx.fill();
+        cx.fillStyle = `rgba(80,82,80,${.9 * (1 - m)})`; cx.fillRect(-b.w / 2 + 1, -b.h / 2 + 1, b.w - 2, 7);
+        cx.strokeStyle = `rgba(250,250,248,${.7 * (1 - m)})`; cx.lineWidth = 1; cx.strokeRect(-b.w / 2 + .5, -b.h / 2 + .5, b.w - 1, b.h - 1);
+        cx.fillStyle = `rgba(250,250,248,${.55 * (1 - m)})`; for (let q = 0; q < 2; q++) cx.fillRect(-b.w / 2 + 7, -b.h / 2 + 14 + q * 9, (b.w - 14) * (q ? .55 : .8), 3);
+        cx.restore();
+      });
+      // overflow sheets down the outside of the glass
+      if (spill > .3) {
+        const th = Math.min(7, 1.2 + spill * .5);
+        [-1, 1].forEach((sd) => {
+          cx.beginPath(); const x0 = CX + sd * (TOPH + WALL * .6);
+          cx.moveTo(x0 - sd * 3, RIM - 3);
+          cx.quadraticCurveTo(x0 + sd * 5, RIM - 2, x0 + sd * 3, RIM + 12);
+          for (let y = RIM + 12; y <= FLOORY; y += 12) { const w = half(Math.min(IB, y)) + WALL + 1 + Math.sin(y * .09 + t * 7 * sd) * .5; cx.lineTo(CX + sd * w, y); }
+          cx.strokeStyle = "rgba(40,60,236,.9)"; cx.lineWidth = th; cx.lineCap = "round"; cx.lineJoin = "round"; cx.stroke();
+          cx.strokeStyle = "rgba(225,232,255,.6)"; cx.lineWidth = 1; cx.stroke();
+        });
+      }
+      // stream from above
+      const sTop = Math.max(-440, tail), sBot = Math.min(head, lv + 2);
+      if (sBot > sTop) {
+        const wob = Math.sin(t * 9) * .7;
+        g = cx.createLinearGradient(CX - 6, 0, CX + 6, 0); g.addColorStop(0, "#1C2ED0"); g.addColorStop(.4, "#4E62F8"); g.addColorStop(1, "#1C2ED0");
+        cx.fillStyle = g; cx.beginPath(); cx.moveTo(CX - 5.5, sTop); cx.lineTo(CX + 5.5, sTop); cx.lineTo(CX + 3.6 + wob, sBot); cx.lineTo(CX - 3.6 + wob, sBot); cx.closePath(); cx.fill();
+        cx.fillStyle = "rgba(235,240,255,.7)"; cx.fillRect(CX - 2.2 + wob * .5, sTop, 1.1, sBot - sTop);
+      }
+      cx.fillStyle = "#3044EE"; drops.forEach((d) => { cx.beginPath(); cx.arc(d.x, d.y, d.r, 0, 6.283); cx.fill(); });
+      // the glass itself: walls, base, highlights
+      cx.fillStyle = "rgba(255,255,255,.42)"; cx.strokeStyle = "rgba(14,24,28,.24)"; cx.lineWidth = 1.1;
+      cx.beginPath(); cx.moveTo(CX - TOPH - WALL, RIM); cx.lineTo(CX - BOTH - WALL + 1, FLOORY - 4); cx.quadraticCurveTo(CX - BOTH - WALL + 2, FLOORY, CX - BOTH + 4, FLOORY);
+      cx.lineTo(CX + BOTH - 4, FLOORY); cx.quadraticCurveTo(CX + BOTH + WALL - 2, FLOORY, CX + BOTH + WALL - 1, FLOORY - 4); cx.lineTo(CX + TOPH + WALL, RIM);
+      cx.lineTo(CX + TOPH, RIM); cx.lineTo(CX + BOTH, IB); cx.lineTo(CX - BOTH, IB); cx.lineTo(CX - TOPH, RIM); cx.closePath(); cx.fill(); cx.stroke();
+      if (V > 2) { cx.fillStyle = "rgba(34,54,232,.18)"; cx.fillRect(CX - BOTH, IB + 1, BOTH * 2, FLOORY - IB - 3); }
+      cx.strokeStyle = "rgba(255,255,255,.95)"; cx.lineWidth = 2.2; cx.lineCap = "round";
+      cx.beginPath(); cx.moveTo(CX - TOPH - WALL * .45, RIM + 16); cx.lineTo(CX - BOTH - WALL * .45 + 1.5, FLOORY - 30); cx.stroke();
+      cx.lineWidth = 6; cx.strokeStyle = "rgba(255,255,255,.28)"; cx.beginPath(); cx.moveTo(CX - TOPH + 16, RIM + 26); cx.lineTo(CX - BOTH + 13, IB - 40); cx.stroke();
+      cx.lineWidth = 1.4; cx.strokeStyle = "rgba(255,255,255,.7)"; cx.beginPath(); cx.moveTo(CX + TOPH + WALL * .5, RIM + 40); cx.lineTo(CX + TOPH - 3 + WALL * .5, RIM + 110); cx.stroke();
+      cx.strokeStyle = "rgba(14,24,28,.3)"; cx.lineWidth = 1.2; cx.beginPath(); cx.moveTo(CX - TOPH - WALL, RIM); cx.lineTo(CX + TOPH + WALL, RIM); cx.stroke();
+    }
+    return {
+      reset, dropIn, draw, size,
+      hold(ms) { hold = performance.now() + (reduce ? 150 : ms); },
+      pour(full, over) { pouring = true; head = -440; tail = -440; onFull = full; onOver = over; Snd.flowOn(true); },
+      cut(level) { pouring = false; tail = -439; Vt = CAP * level; slosh = 4; Snd.flowOn(false); },
+      get pouring() { return pouring; },
+      settle() { V = CAP * .62; Vt = CAP * .62; puddle = 0; spill = 0; pouring = false; head = tail = -440; blocks.forEach((b) => { b.meld = 1; }); },
+    };
+  })();
+
   // You "type" a scripted sentence: every key or tap writes the next few letters, whatever you press.
-  function mash(text, { into, onDone }) {
+  // Each key or tap types out a whole chunk of it; presses decides how many it takes.
+  function mash(text, { into, onDone, presses = 2 }) {
     const t = el("span", "", ""), caret = el("span", "caret"), ph = el("span", "ph", "type anything");
     into.replaceChildren(t, caret, ph);
-    let i = 0, finished = false;
-    const step = (n) => {
-      if (finished) return; ph.remove(); Snd.key();
-      i = Math.min(text.length, i + n); t.textContent = text.slice(0, i);
-      if (i >= text.length) { finished = true; caret.remove(); later(() => onDone(), 380); }
+    const words = text.split(" "), stops = [];
+    for (let p = 1; p <= presses; p++) { const w = Math.round(words.length * p / presses); stops.push(words.slice(0, w).join(" ").length); }
+    let i = 0, goal = 0, finished = false, typing = false;
+    const tick = () => {
+      if (i >= goal) { typing = false; if (i >= text.length && !finished) { finished = true; caret.remove(); later(() => onDone(), 420); } return; }
+      i++; t.textContent = text.slice(0, i); if (i % 2) Snd.key(); later(tick, reduce ? 0 : 26);
     };
-    listen(document, "keydown", (e) => { if (e.metaKey || e.ctrlKey || e.altKey || e.key === "Tab" || e.key.startsWith("Arrow")) return; e.preventDefault(); step(e.key === "Enter" ? 99 : 2 + (Math.random() * 2 | 0)); });
-    listen($("app"), "pointerdown", (e) => { if (e.target.closest("button, .cell")) return; step(6); });
+    const step = (all) => { if (finished) return; ph.remove(); goal = all ? text.length : (stops.find((x) => x > goal) ?? text.length); if (!typing) { typing = true; tick(); } };
+    listen(document, "keydown", (e) => { if (e.metaKey || e.ctrlKey || e.altKey || e.key === "Tab" || e.key.startsWith("Arrow") || e.repeat) return; e.preventDefault(); step(e.key === "Enter"); });
+    listen($("app"), "pointerdown", (e) => { if (e.target.closest("button, .cell")) return; step(false); });
   }
 
   // ======================= The story, in your hands =======================
@@ -800,17 +949,16 @@ void main() {
       c.onclick = (e) => {
         e.stopPropagation(); if (c.classList.contains("open")) return; tip && tip.remove(); c.classList.remove("nudge"); c.classList.add("open"); Snd.thud();
         say("Install it."); pose("");
-        let bar, msg, ok, disk = 1;
+        // Setup swaps its own disks; the only thing it asks of you is to restart.
+        let bar, msg, ok;
         const w = win("Setup", 100, 90, 320, (b) => {
           msg = el("div", "", "Copying files… Disk 1 of 3"); const p = el("div", "progress"); bar = el("b"); p.append(bar);
-          ok = realBtn("OK", () => {
-            if (ok.disabled) return; ok.disabled = true; ok.classList.remove("nudge"); disk++;
-            if (disk <= 3) { msg.textContent = `Copying files… Disk ${disk} of 3`; Snd.drive(); bar.style.width = (disk * 30 - 10) + "%"; later(() => { msg.textContent = `Please insert Disk ${disk + 1} and click OK.`; if (disk === 3) { msg.textContent = "Setup is complete. Restart your computer now?"; ok.textContent = "Restart"; bar.style.width = "100%"; } ok.disabled = false; ok.classList.add("nudge"); Snd.ding(); }, 1400); }
-            else restart();
-          });
-          ok.disabled = true; b.append(msg, p, btnRow(ok));
+          ok = realBtn("Restart", () => { if (ok.disabled) return; ok.disabled = true; ok.classList.remove("nudge"); restart(); });
+          ok.disabled = true; ok.style.visibility = "hidden"; b.append(msg, p, btnRow(ok));
         });
-        later(() => { props.append(w); Snd.drive(); bar.style.width = "20%"; later(() => { msg.textContent = "Please insert Disk 2 and click OK."; ok.disabled = false; ok.classList.add("nudge"); Snd.ding(); }, 1500); }, 450);
+        later(() => { props.append(w); Snd.drive(); bar.style.width = "22%"; }, 450);
+        [2, 3].forEach((d, j) => later(() => { msg.textContent = `Copying files… Disk ${d} of 3`; Snd.ding(); later(() => Snd.drive(), 250); bar.style.width = (d * 30 - 4) + "%"; }, 1500 + j * 1150));
+        later(() => { msg.textContent = "Setup is complete. Restart your computer now?"; bar.style.width = "100%"; ok.style.visibility = ""; ok.disabled = false; ok.classList.add("nudge"); Snd.ding(); }, 3900);
         function restart() {
           const bo = el("div", "blackout on"); props.append(bo); Snd.off();
           later(() => {
@@ -818,7 +966,7 @@ void main() {
             say("It's the same one everyone got."); pose("scale(1.18)", "cut"); later(() => pose("scale(.94)", "slow"), 30);
             const crowd = el("div", "crowd"); props.append(crowd);
             for (let k = 0; k < 126; k++) { const p = el("div", "person" + (k === 67 ? " you" : "")); p.append(el("b"), el("s")); p.style.animationDelay = (reduce ? 0 : k * 14) + "ms"; crowd.append(p); if (k % 9 === 0) later(() => Snd.tick(), k * 14); }
-            later(() => ready(), 2200);
+            later(() => thenNext(4200), 2200);
           }, 700);
         }
       };
@@ -826,7 +974,7 @@ void main() {
     // 2. You try to use it. It has rules. Every OK breeds another dialog.
     { eyebrow: "2003", enter() {
       show("props"); world(false); say("Now use it its way."); pose("scale(1.02)", "cut");
-      let open = 0, spawned = 0;
+      let spawned = 0;
       const MSGS = [["Validation", "Required field missing: Cost center."], ["Error", "An unexpected error has occurred. Error code 0x80004005."], ["Session", "Your session has expired. Please log in again."],
         ["Confirm", "Are you sure you want to continue?"], ["Password policy", "Passwords need 12 characters, a symbol, and must not match your last 24."], ["Updates", "Updates are ready. Restart now?"], ["Access denied", "Please contact your administrator."]];
       const formWin = win("Expense Report — Section 4 of 11", 70, 40, 380, (b) => {
@@ -835,21 +983,27 @@ void main() {
         later(() => nudge(sub), 900);
       });
       props.append(formWin);
-      function spawn() {
-        if (spawned >= MSGS.length) return;
-        const [t, m] = MSGS[spawned], k = spawned++; open++;
-        const w = win(t, 30 + rnd(k, 3) * 220, 30 + rnd(k, 4) * 230, 250, (b) => {
-          const ok = realBtn(k === MSGS.length - 1 ? "OK" : "OK", () => {
-            w.remove(); open--;
-            if (k === MSGS.length - 1) { say("And when it didn't fit you…"); return later(() => go(at + 1), 1500); }
-            spawn(); if (k > 0 && k % 2 === 1) later(spawn, 160);
+      // Three waves. Each wave piles dialogs on by itself; you only clear the one on top.
+      const WAVES = [[0], [1, 2, 3], [4, 5, 6]];
+      function spawn(wave = 0) {
+        const ids = WAVES[wave];
+        ids.forEach((k, j) => later(() => {
+          const [t, m] = MSGS[k], last = j === ids.length - 1;
+          const w = win(t, 30 + rnd(k, 3) * 220, 30 + rnd(k, 4) * 230, 250, (b) => {
+            if (!last) { b.append(el("div", "", m), btnRow("OK")); return; }
+            const ok = realBtn("OK", () => {
+              ok.disabled = true; ok.classList.remove("nudge");
+              if (wave === WAVES.length - 1) { say("And when it didn't fit you…"); props.querySelectorAll(".win:not(:first-child)").forEach((n, q) => later(() => n.remove(), q * 70)); return later(() => go(at + 1), 1600); }
+              props.querySelectorAll(".win").forEach((n) => { if (n !== formWin) n.style.opacity = ".88"; });
+              w.remove(); spawn(wave + 1);
+            });
+            b.append(el("div", "", m), btnRow(ok)); ok.classList.add("nudge");
           });
-          b.append(el("div", "", m), btnRow(ok)); ok.classList.add("nudge");
-        });
-        Snd.ding(); props.append(w);
-        document.body.style.setProperty("--press", Math.min(1, spawned / 6).toFixed(2));
-        if (k === 2) say("Click OK.");
-        if (k === 4) say("Keep clicking OK.");
+          Snd.ding(); props.append(w); spawned++;
+          document.body.style.setProperty("--press", Math.min(1, spawned / 6).toFixed(2));
+          if (last && wave === 1) say("Click OK.");
+          if (last && wave === 2) say("Keep clicking OK.");
+        }, j * 330));
       }
     } },
     // 3. You ask for a change. Years pass.
@@ -870,7 +1024,7 @@ void main() {
         say("Then you waited."); st.textContent = "Submitted"; big.classList.add("on"); pose("scale(.9) translateY(-10px)", "slow");
         const steps = [["2012", "Under review"], ["2013", "Under review"], ["2015", "Planned for Q3"], ["2016", "Planned for Q3"], ["2017", "Backlog"], ["2019", "Needs more votes (212)"], ["2021", "Backlog"], ["2022", "Won't fix"]];
         steps.forEach(([y, s], k) => later(() => { big.textContent = y; year.textContent = y; st.textContent = s; Snd.tick(); if (k === steps.length - 1) { props.append(el("div", "stamp", "WON'T FIX")); Snd.stamp(); shake(); } }, 700 + k * 520));
-        later(() => { say("For years."); ready(); }, 700 + steps.length * 520 + 900);
+        later(() => { say("For years."); thenNext(2400); }, 700 + steps.length * 520 + 900);
       }
     } },
     // 4. It asks you. You answer. The first color appears.
@@ -880,7 +1034,7 @@ void main() {
       say("Then one day, it asked.");
       const ask = el("div", "bubble sys", "What do you need?"); later(() => { bubbles.append(ask); Snd.ding(); }, 900);
       const me = el("div", "bubble me");
-      later(() => { bubbles.append(me); mash("A tide clock for Ocean Beach.", { into: me, onDone: drop }); }, 1500);
+      later(() => { bubbles.append(me); mash("A tide clock for Ocean Beach.", { into: me, onDone: drop, presses: 2 }); }, 1500);
       function drop() {
         me.classList.add("ink"); Snd.plink();
         ui.classList.remove("on");
@@ -895,7 +1049,7 @@ void main() {
           blobs.forEach((b) => { if (b === d) return; const dist = Math.hypot(b.c.x + b.c.w / 2 - W / 2, b.c.y + b.c.h / 2 - 70); later(() => { b.tone = b.tone === "greysoft" ? "soft" : "ink"; }, dist * 2.2); });
           const r = vessel.getBoundingClientRect(); world(true, [r.left + r.width / 2, r.top + 70 * r.height / H]);
           say('And it <span class="liq">listened.</span>');
-          later(() => { const t0 = performance.now(); pour(clone("tide1"), { after: () => { meta("v1", `made in ${((performance.now() - t0) / 1000).toFixed(1)} s · for 1 person`); ready(); } }); }, 1300);
+          later(() => { const t0 = performance.now(); pour(clone("tide1"), { after: () => { meta("v1", `made in ${((performance.now() - t0) / 1000).toFixed(1)} s · for 1 person`); thenNext(2600); } }); }, 1300);
         }, reduce ? 650 : 1500);
       }
     } },
@@ -904,10 +1058,10 @@ void main() {
       show("liquid"); world(true); vesselAt("right"); bubbles.replaceChildren(); meta("v1", "for 1 person"); pose("", "cut");
       instantPool("ink"); form(clone("tide1"), { instant: true, quiet: true });
       say("Change your mind.");
-      const a = el("div", "bubble me"); later(() => { bubbles.append(a); mash("Add tomorrow. Ping me at low tide.", { into: a, onDone: () => {
+      const a = el("div", "bubble me"); later(() => { bubbles.append(a); mash("Add tomorrow. Ping me at low tide.", { into: a, presses: 1, onDone: () => {
         a.classList.add("ink"); pour(clone("tide2"), { after: () => { meta("v2", "8 seconds later"); say("Again.");
-          const b = el("div", "bubble me"); later(() => { bubbles.append(b); mash("Make it huge. I read it from the van.", { into: b, onDone: () => {
-            b.classList.add("ink"); pour(clone("tide3"), { after: () => { meta("v3", "a minute in"); say('It <span class="liq">keeps up.</span>'); ready(); } }); } }); }, 500); } }); } }); }, 600);
+          const b = el("div", "bubble me"); later(() => { bubbles.append(b); mash("Make it huge. I read it from the van.", { into: b, presses: 1, onDone: () => {
+            b.classList.add("ink"); pour(clone("tide3"), { after: () => { meta("v3", "a minute in"); say('It <span class="liq">keeps up.</span>'); thenNext(2600); } }); } }); }, 500); } }); } }); }, 600);
     } },
     // 6. Everyone gets their own.
     { eyebrow: "", enter() {
@@ -921,16 +1075,34 @@ void main() {
         col.onclick = (e) => { e.stopPropagation(); Snd.bloop(500 + n * 90); };
       });
       later(() => say("So is everyone else's."), 2600);
-      later(() => ready(), 3200);
+      later(() => thenNext(4200), 3200);
     } },
-    // 7. You're done with it. You let it go.
+    // 7. You are the glass. Software is the water.
     { eyebrow: "", enter() {
-      show("liquid"); world(true); vesselAt("center"); bubbles.replaceChildren(); meta(); pose("", "cut");
-      instantPool("ink");
-      const app = clone("tide3"); app.rows.push(B("I'm done with this", "ink", (c) => { c.classList.remove("nudge"); evaporate(); Snd.vapor(); pose("translateY(46px) scale(.95)", "slow"); say('So it <span class="liq">evaporates.</span>'); later(() => { say("Nothing to update. Nothing to maintain."); ready(); }, 2600); }));
-      form(app, { instant: true, quiet: true });
-      say("Season's over?");
-      later(() => { const btn = ui.lastChild; btn && btn.classList.add("nudge"); }, 900);
+      show("glass"); world(true); bubbles.replaceChildren(); meta(); pose("", "cut");
+      Glass.reset(); say("Picture yourself as a glass.");
+      [0, 1, 2, 3, 4, 5].forEach((i) => later(() => { Glass.dropIn(i, performance.now()); Snd.thud(); }, 700 + i * 260));
+      later(() => say("Rigid software never filled you."), 2500);
+      later(() => {
+        say("Liquid fills every gap.");
+        // Full to the brim, exactly: hold that beat, then it keeps coming.
+        Glass.pour(() => { Glass.hold(2400); say('It <span class="liq">just fits.</span>'); Snd.settle(); later(() => say("But it keeps pouring."), 2300); },
+          () => { later(() => { say("Until it's too much."); Snd.muffle(true); pose("scale(1.05) translateY(8px)", "slow"); offerCut(); }, 1300); });
+      }, 4600);
+      let cutDone = false, btn = null;
+      function offerCut() {
+        btn = el("button", "cutbtn nudge", "Cut the water"); btn.type = "button"; btn.id = "cut";
+        btn.onclick = (e) => { e.stopPropagation(); cut(); };
+        extra.append(btn);
+        listen($("stagewrap"), "pointerdown", (e) => { e.stopPropagation(); cut(); });
+        listen(document, "keydown", (e) => { if (e.metaKey || e.ctrlKey || e.altKey || e.key === "Tab" || e.key.startsWith("Arrow")) return; if (cutDone || e.target === btn) return; e.preventDefault(); cut(); });
+      }
+      function cut() {
+        if (cutDone) return; cutDone = true; Snd.click(); Snd.muffle(false); Glass.cut(.62); pose("", "slow");
+        btn && btn.remove(); say("Learn when to cut the water.");
+        later(() => { Snd.settle(); say('Leave <span class="liq">room for you.</span>'); }, 2200);
+        later(() => thenNext(2600), 3600);
+      }
     } },
     // 8. Your turn.
     { eyebrow: "", finale: true, enter() {
@@ -954,7 +1126,7 @@ void main() {
     const inp = el("input"); inp.id = "wish"; inp.placeholder = "anything you can describe"; inp.maxLength = 140; inp.size = 1;
     const go2 = el("button", "pour", "Pour"); go2.type = "submit";
     f.append(lab, inp, go2);
-    const hint = el("div", "hint", sample ? "Type anything. Claude makes it, live." : "Type anything you wish existed.");
+    const hint = el("div", "hint", sample ? "Type anything. Claude makes it, live." : "Pour what you need. Leave room for you.");
     f.onsubmit = (e) => { e.preventDefault(); const t = inp.value.trim(); if (t) ask(t, hint); };
     f.addEventListener("click", (e) => e.stopPropagation());
     frag.append(f, hint); return frag;
@@ -1010,9 +1182,9 @@ Rules: a 288px-wide phone app, 12 columns; row heights plus 12px per gap stay un
   let at = -1;
   function go(i) {
     i = Math.max(0, Math.min(SCENES.length - 1, i));
-    clearScene(); unready(); onSettle = null; ctl?.abort(); tscale = 1; document.body.style.setProperty("--press", "0");
+    clearScene(); unready(); onSettle = null; ctl?.abort(); tscale = 1; Snd.flowOn(false); Snd.muffle(false); document.body.style.setProperty("--press", "0");
     // Continuous shots (same vessel, same place) don't cut; everything else is one dolly through space.
-    if (at >= 0 && !(i === at + 1 && (i === 4 || i === 7))) dolly();
+    if (at >= 0 && !(i === at + 1 && i === 4)) dolly();
     at = i; const s = SCENES[i];
     props.replaceChildren(); extra.replaceChildren(); head.removeAttribute("aria-label");
     year.textContent = s.eyebrow || "";
